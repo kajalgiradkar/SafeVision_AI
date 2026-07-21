@@ -1,0 +1,9 @@
+opencv-python
+transformers
+# Keep PyTorch binary packages on the same release.  A mismatched torchaudio
+# DLL causes Windows to raise: OSError [WinError 127].
+torch==2.8.0
+torchaudio==2.8.0
+torchvision==0.23.0
+Pillow
+ultralytics

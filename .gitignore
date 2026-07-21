@@ -1,0 +1,17 @@
+# Python environments and generated cache files
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+# Downloaded model weights and local tooling state
+yolov8n.pt
+.agents/
+.codex/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
