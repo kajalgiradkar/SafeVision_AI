@@ -1,9 +1,5 @@
 from collections import Counter
-if __package__:
-    from .priority_engine import PriorityEngine
-else:
-    # Supports running this file directly from an IDE or Code Runner.
-    from priority_engine import PriorityEngine
+from camera.ai.priority_engine import PriorityEngine
 
 class SceneFusion:
 
@@ -31,8 +27,11 @@ class SceneFusion:
         # Add objects that BLIP didn't mention
         for obj in objects:
 
-            if obj.lower() not in caption_lower:
-                missing.append(obj)
+          object_name = obj["name"]
+
+        if object_name.lower() not in caption_lower:
+
+            missing.append(object_name)
 
         if len(missing) > 0:
 
