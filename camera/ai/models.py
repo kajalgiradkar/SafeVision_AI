@@ -5,7 +5,7 @@ class ModelConfig:
 
     DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-    BLIP_MODEL = "Salesforce/blip-image-captioning-base"
+    FLORENCE_MODEL = "microsoft/Florence-2-large"
 
     MAX_NEW_TOKENS = 30
 

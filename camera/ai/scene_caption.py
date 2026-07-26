@@ -1,6 +1,6 @@
 import os
 import cv2
-from transformers import BlipProcessor, BlipForConditionalGeneration
+from transformers import AutoProcessor, AutoModelForCausalLM
 from PIL import Image
 if __package__:
     from .models import ModelConfig
@@ -13,7 +13,7 @@ class SceneCaption:
 
     def __init__(self):
 
-        print("Loading BLIP Model...")
+        print("Loading Florence-2 Model...")
 
         auth_token = (
             os.environ.get("HUGGINGFACE_TOKEN")
@@ -26,54 +26,65 @@ class SceneCaption:
         kwargs = {"token": auth_token or False}
 
         def load_model(load_kwargs):
-            self.processor = BlipProcessor.from_pretrained(
-                ModelConfig.BLIP_MODEL,
+            self.processor = AutoProcessor.from_pretrained(
+                 ModelConfig.FLORENCE_MODEL,
+                 trust_remote_code=True,
                 **load_kwargs,
-            )
-            self.model = BlipForConditionalGeneration.from_pretrained(
-                ModelConfig.BLIP_MODEL,
+          )
+            self.model = AutoModelForCausalLM.from_pretrained(
+                 ModelConfig.FLORENCE_MODEL,
+                trust_remote_code=True,
                 **load_kwargs,
             ).to(ModelConfig.DEVICE)
 
         try:
             load_model(kwargs)
-            print("BLIP Loaded Successfully!")
+            print("Florence-2 Loaded Successfully!")
         except Exception as e:
             try:
                 # When cached files exist, continue working even if a firewall
                 # blocks Hugging Face's optional metadata request.
                 load_model({**kwargs, "local_files_only": True})
-                print("BLIP Loaded Successfully from local cache!")
-            except Exception:
-                raise RuntimeError(
-                    "Failed to load the public BLIP model. Check that this computer can "
-                    "reach https://huggingface.co (firewall, proxy, or internet connection). "
-                    "A Hugging Face token is normally not required for this model."
-                ) from e
+                print("Florence-2 Loaded Successfully from local cache!")
+            except Exception as inner_e:
+               print(f"DEBUG - Actual error: {inner_e}")
+               raise RuntimeError(
+                   "Failed to load the Florence-2 model. Check that this computer can "
+                   "reach https://huggingface.co (firewall, proxy, or internet connection)."
+               ) from e
 
     def describe(self, frame):
         return self.generate_caption(frame)
 
     def generate_caption(self, frame):
 
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        image = Image.fromarray(rgb_frame)
+         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+         image = Image.fromarray(rgb_frame)
 
-        inputs = self.processor(
+         task_prompt = "<CAPTION>"
+
+         inputs = self.processor(
+            text=task_prompt,
             images=image,
             return_tensors="pt"
         ).to(ModelConfig.DEVICE)
 
-        output = self.model.generate(
-            **inputs,
-            max_new_tokens=ModelConfig.MAX_NEW_TOKENS,
-            min_new_tokens=ModelConfig.MIN_NEW_TOKENS,
-            num_beams=ModelConfig.NUM_BEAMS,
+         output = self.model.generate(
+             input_ids=inputs["input_ids"],
+             pixel_values=inputs["pixel_values"],
+             max_new_tokens=ModelConfig.MAX_NEW_TOKENS,
+             num_beams=ModelConfig.NUM_BEAMS,
         )
 
-        caption = self.processor.decode(
-            output[0],
-            skip_special_tokens=True
+         generated_text = self.processor.batch_decode(
+             output,
+            skip_special_tokens=False
+         )[0]
+
+         parsed = self.processor.post_process_generation(
+             generated_text,
+             task=task_prompt,
+             image_size=(image.width, image.height)
         )
 
-        return caption
+         return parsed[task_prompt]

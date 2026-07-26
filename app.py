@@ -113,7 +113,7 @@ def main():
                     print("=================")
                 except Exception as e:
                     caption_text = None
-                    print(f"Warning: BLIP caption generation failed: {e}")
+                    print(f"Warning: Florence-2 caption generation failed: {e}")
 
         if caption_text:
             detected_frame = draw_caption(detected_frame, caption_text)
