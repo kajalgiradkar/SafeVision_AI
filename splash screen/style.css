@@ -1,0 +1,241 @@
+:root {
+  color-scheme: dark;
+  --bg-1: #030b1a;
+  --bg-2: #07193a;
+  --bg-3: #123b67;
+  --text: #f8fbff;
+  --glow-a: rgba(125, 211, 252, 0.45);
+  --glow-b: rgba(79, 140, 255, 0.3);
+  --glow-c: rgba(45, 212, 191, 0.3);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg-1);
+  color: var(--text);
+  font-family: "Roboto", "Segoe UI", Arial, sans-serif;
+}
+
+body {
+  min-height: 100svh;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(125, 211, 252, 0.14), transparent 28%),
+    radial-gradient(circle at 85% 80%, rgba(45, 212, 191, 0.12), transparent 24%),
+    linear-gradient(135deg, var(--bg-1), var(--bg-2) 55%, var(--bg-3));
+  animation: backgroundShift 12s ease-in-out infinite alternate;
+}
+
+.splash-screen {
+  position: relative;
+  width: min(100vw, 480px);
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px;
+  opacity: 1;
+  transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+.splash-screen.is-exiting {
+  opacity: 0;
+  transform: scale(0.98);
+}
+
+.aurora {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(36px);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.aurora-one {
+  width: 240px;
+  height: 240px;
+  top: 8%;
+  left: 8%;
+  background: radial-gradient(circle, rgba(125, 211, 252, 0.38), transparent 70%);
+  animation: floatAura 7s ease-in-out infinite;
+}
+
+.aurora-two {
+  width: 320px;
+  height: 320px;
+  bottom: 6%;
+  right: 4%;
+  background: radial-gradient(circle, rgba(79, 140, 255, 0.28), transparent 72%);
+  animation: floatAura 9s ease-in-out infinite reverse;
+}
+
+.particle-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(248, 251, 255, 0.82);
+  box-shadow: 0 0 16px rgba(125, 211, 252, 0.45);
+  animation: driftParticle 7s ease-in-out infinite;
+}
+
+.brand-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  transform: scale(0.9);
+  opacity: 0;
+  animation: introLogo 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.logo-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(60vw, 170px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,0.04), transparent 68%);
+}
+
+.brand-name {
+  margin: 0;
+  font-size: clamp(1.55rem, 4.8vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #f8fbff;
+  text-shadow:
+    0 0 12px rgba(125, 211, 252, 0.3),
+    0 0 28px rgba(79, 140, 255, 0.2);
+  background: linear-gradient(90deg, #f8fbff 0%, #dff6ff 30%, #7dd3fc 70%, #f8fbff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  line-height: 1.1;
+}
+
+.outer-ring,
+.inner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 0 40px var(--glow-a),
+    0 0 80px var(--glow-b);
+}
+
+.outer-ring {
+  inset: -12px;
+  animation: ringPulse 3.2s ease-in-out infinite;
+}
+
+.inner-ring {
+  inset: 10px;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 28px var(--glow-c);
+}
+
+.logo-mark {
+  width: 74%;
+  height: 74%;
+  filter: drop-shadow(0 0 18px rgba(125, 211, 252, 0.34));
+  animation: breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes backgroundShift {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 100% 100%; }
+}
+
+@keyframes introLogo {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes ringPulse {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.82;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes floatAura {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes driftParticle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(16px, -18px, 0) scale(1.35);
+    opacity: 0.9;
+  }
+}
+
+@media (min-width: 600px) {
+  .splash-screen {
+    width: 100%;
+    max-width: 440px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
