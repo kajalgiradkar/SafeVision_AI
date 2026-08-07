@@ -104,7 +104,7 @@ def main():
             else:
                 try:
                     caption_text = scene.describe(frame)
-                    caption_text = CaptionFormatter.improve(caption_text)
+                    caption_text = CaptionFormatter.format(caption_text)
                     print("\nScene Description:")
                     detected_names = [item["name"] for item in detected_objects]
                     final_scene = fusion.fuse(caption_text, detected_names)
@@ -113,7 +113,9 @@ def main():
                     print("=================")
                 except Exception as e:
                     caption_text = None
+                    import traceback
                     print(f"Warning: Florence-2 caption generation failed: {e}")
+                    traceback.print_exc()
 
         if caption_text:
             detected_frame = draw_caption(detected_frame, caption_text)

@@ -27,9 +27,9 @@ class SceneFusion:
         # Add objects that BLIP didn't mention
         for obj in objects:
 
-          object_name = obj["name"]
+          object_name = obj
 
-        if object_name.lower() not in caption_lower:
+          if object_name.lower() not in caption_lower:
 
             missing.append(object_name)
 

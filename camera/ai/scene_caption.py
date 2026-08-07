@@ -61,7 +61,7 @@ class SceneCaption:
          rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
          image = Image.fromarray(rgb_frame)
 
-         task_prompt = "<CAPTION>"
+         task_prompt = "<DETAILED_CAPTION>"
 
          inputs = self.processor(
             text=task_prompt,
@@ -88,3 +88,6 @@ class SceneCaption:
         )
 
          return parsed[task_prompt]
+
+
+ 
