@@ -1,3 +1,4 @@
+from speech import tts
 from speech.speech_input import SpeechInput
 from speech.tts import TextToSpeech
 
@@ -8,7 +9,8 @@ from maps.directions_service import DirectionsService
 from location.geocoder_service import GeocoderService
 from gps.real_gps import RealGPS
 from gps.mock_gps import MockGPS
-
+from accessibility.accessibility_analyzer import AccessibilityAnalyzer
+from accessibility.score_engine import AccessibilityScoreEngine
 def main():
 
     tts = TextToSpeech()
@@ -95,23 +97,42 @@ def main():
     directions = DirectionsService()
 
     routes = directions.get_routes(
-
         latitude,
-
         longitude,
-
         destination_coords
-
     )
 
     if len(routes) == 0:
-        tts.speak("No route found.")
+        tts.speak("No route found. Showing fallback accessibility score.")
+        engine = AccessibilityScoreEngine()
+        fallback_data = engine.get_default_accessibility_data()
+        fallback_score = engine.calculate(fallback_data)
+        fallback_summary = engine.format_score_summary(fallback_data)
+        print()
+        print(fallback_summary)
+        print("Accessibility Score :", fallback_score)
+        tts.speak(fallback_summary)
         return
 
-    tts.speak(f"Found {len(routes)} routes. Here is the best route.")
+    analyzer = AccessibilityAnalyzer()
+    engine = AccessibilityScoreEngine()
 
     for index, route in enumerate(routes, start=1):
+        accessibility_data = analyzer.analyze(route)
+        score = engine.calculate(accessibility_data)
+        score_summary = engine.format_score_summary(accessibility_data)
 
+        print("\n==========================")
+        print(f"Route {index}")
+        route.display()
+        print(f"Accessibility Score : {score}/100")
+        print("==========================")
+
+        tts.speak(score_summary)
+
+    tts.speak(f"Found {len(routes)} routes. Here are the available routes.")
+
+    for index, route in enumerate(routes, start=1):
         route_text = f"Route {index}: {route.summary}, distance {route.distance_text}, duration {route.duration_text}."
         tts.speak(route_text)
 
