@@ -1,0 +1,19 @@
+{
+  "extraPaths": [
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "."
+  ],
+  "include": [
+    ".",
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "backend",
+    "emergency",
+    "multilingual",
+    "voice",
+    "camera",
+    "speech",
+    "tests"
+  ]
+}

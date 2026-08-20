@@ -13,19 +13,24 @@ class OSMService:
         self,
         latitude,
         longitude,
-        radius=100,
-        max_retries=3
+        radius=150,
+        max_retries=1,
+        timeout=5
     ):
 
         query = f"""
-        [out:json];
+        [out:json][timeout:{timeout}];
 
         (
-            way["highway"="footway"](around:{radius},{latitude},{longitude});
-            way["highway"="path"](around:{radius},{latitude},{longitude});
+            way["highway"~"footway|path|pedestrian|steps|sidewalk|residential|living_street|primary|secondary|tertiary|trunk"](around:{radius},{latitude},{longitude});
             way["footway"="sidewalk"](around:{radius},{latitude},{longitude});
-
+            way["sidewalk"~"both|left|right|yes"](around:{radius},{latitude},{longitude});
             node["highway"="crossing"](around:{radius},{latitude},{longitude});
+            node["crossing"](around:{radius},{latitude},{longitude});
+            way["highway"="construction"](around:{radius},{latitude},{longitude});
+            way["construction"](around:{radius},{latitude},{longitude});
+            way["waterway"~"drain|ditch"](around:{radius},{latitude},{longitude});
+            node["barrier"~"ditch|bollard|cycle_barrier"](around:{radius},{latitude},{longitude});
         );
 
         out center tags;
@@ -38,49 +43,39 @@ class OSMService:
         for server_idx, url in enumerate(self.OVERPASS_URLS):
             for attempt in range(max_retries):
                 try:
-                    print(f"[Attempt {attempt + 1}/{max_retries}] Querying {url}...", end=" ")
-                    
                     response = requests.post(
                         url,
                         data=query,
                         headers=headers,
-                        timeout=30
+                        timeout=timeout
                     )
 
                     if response.ok:
-                        print("Success!")
                         try:
                             return response.json()
-                        except ValueError as err:
-                            print(f"Failed to decode JSON: {err}")
+                        except ValueError:
                             return None
-                    
-                    # Handle retryable errors (5xx, 429)
+
+                    # Handle retryable errors (5xx including 504 Gateway Timeout, 429)
                     if response.status_code in (429, 500, 502, 503, 504):
-                        wait_time = (2 ** attempt)  # Exponential backoff: 1, 2, 4 seconds
-                        print(f"HTTP {response.status_code} - retrying in {wait_time}s...")
+                        wait_time = min(1.0, 0.5 * (2 ** attempt))  # Bounded backoff
                         if attempt < max_retries - 1:
                             time.sleep(wait_time)
                         continue
-                    
-                    # Handle non-retryable errors
-                    print(f"Failed: HTTP {response.status_code}")
-                    print("Response:", response.text[:500])
+
+                    # Non-retryable error
                     return None
 
-                except requests.RequestException as error:
-                    wait_time = (2 ** attempt)
-                    print(f"Request failed: {error} - retrying in {wait_time}s...")
+                except requests.RequestException:
+                    wait_time = min(1.0, 0.5 * (2 ** attempt))
                     if attempt < max_retries - 1:
                         time.sleep(wait_time)
                     continue
 
-            # Try next server after all retries exhausted for this one
-            if server_idx < len(self.OVERPASS_URLS) - 1:
-                print(f"Server {url} failed, trying alternate server...")
-        
-        print("All servers exhausted - returning None")
+        # If all servers fail or timeout, return None for graceful fallback handling
         return None
+
+
 if __name__ == "__main__":
     # Demo / simple CLI usage for local testing
     osm = OSMService()
@@ -95,18 +90,12 @@ if __name__ == "__main__":
     print("Number of features:", count)
 
     if count == 0:
-        # No further output when there are no features
         pass
     else:
         import json
-
-        # Print all features (or change to elements[:N] to limit)
         for element in elements:
             typ = element.get("type")
             eid = element.get("id")
             tags = element.get("tags", {})
-
-            # Show full tags as a compact JSON string
             tags_str = json.dumps(tags, ensure_ascii=False)
-
             print(f"{typ} {eid} {tags_str}")

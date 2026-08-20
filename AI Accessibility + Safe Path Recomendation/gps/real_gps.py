@@ -1,39 +1,21 @@
-import requests
-
-from gps.gps_provider import GPSProvider
+# gps/real_gps.py
+from typing import Tuple, Optional
+from gps.gps_provider import GPSProvider, LocationProviderType
+from gps.hardware_gps import HardwareGPS
 
 
 class RealGPS(GPSProvider):
-    """Real GPS provider using IP-based geolocation services."""
+    """
+    Real GPS provider representing actual physical GNSS / GPS hardware.
+    Delegates to HardwareGPS and returns (None, None) if physical GPS hardware is not present.
+    """
+    provider_type: LocationProviderType = LocationProviderType.REAL_GPS
 
-    def __init__(self):
-        self.services = [
-            "https://ipapi.co/json/",
-            "https://ipinfo.io/json",
-            "https://geolocation-db.com/json/"
-        ]
+    def __init__(self, serial_port: Optional[str] = None, baud_rate: int = 9600):
+        self._hardware = HardwareGPS(serial_port=serial_port, baud_rate=baud_rate)
 
-    def get_coordinates(self):
-        for service_url in self.services:
-            try:
-                response = requests.get(service_url, timeout=10)
-                response.raise_for_status()
-                data = response.json()
+    def is_hardware_available(self) -> bool:
+        return self._hardware.is_hardware_available()
 
-                latitude = data.get("latitude") or data.get("lat")
-                longitude = data.get("longitude") or data.get("lon")
-                loc = data.get("loc")
-
-                if loc and (latitude is None or longitude is None):
-                    parts = loc.split(",")
-                    if len(parts) == 2:
-                        latitude, longitude = parts
-
-                if latitude is not None and longitude is not None:
-                    return float(latitude), float(longitude)
-            except Exception as exc:
-                print(f"RealGPS service {service_url} error: {exc}")
-                continue
-
-        print("RealGPS error: all geolocation services failed")
-        return None, None
+    def get_coordinates(self) -> Tuple[Optional[float], Optional[float]]:
+        return self._hardware.get_coordinates()

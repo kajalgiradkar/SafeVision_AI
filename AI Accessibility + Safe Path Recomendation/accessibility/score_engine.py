@@ -31,57 +31,46 @@ class AccessibilityScoreEngine:
     def calculate(self, data):
         if not data:
             data = self.get_default_accessibility_data()
+        elif hasattr(data, "to_dict"):
+            data = data.to_dict()
 
         score = 0
 
-        # Footpath
+        # Footpath Available - 25%
         if data.get("footpath"):
-
             score += self.weights["footpath"]
 
-        # Crossing
-
-        if data.get("crossing") == "safe":
-
+        # Road Crossing Safety - 20%
+        crossing = str(data.get("crossing", "")).lower()
+        if crossing == "safe":
             score += 20
-
-        elif data.get("crossing") == "moderate":
-
+        elif crossing == "moderate":
             score += 10
 
-        # Crowd
-
-        if data.get("crowd") == "low":
-
+        # Crowd Density - 15%
+        crowd = str(data.get("crowd", "")).lower()
+        if crowd == "low":
             score += 15
-
-        elif data.get("crowd") == "medium":
-
+        elif crowd == "medium":
             score += 8
 
-        # Construction
-
+        # Construction Zones - 15% (score if no construction)
         if not data.get("construction"):
-
             score += 15
 
-        # Drain
-
+        # Open Drains / Potholes - 15% (score if no drain/pothole)
         if not data.get("drain"):
-
             score += 15
 
-        # Traffic
-
-        if data.get("traffic") == "low":
-
+        # Traffic Level - 10%
+        traffic = str(data.get("traffic", "")).lower()
+        if traffic == "low":
             score += 10
-
-        elif data.get("traffic") == "medium":
-
+        elif traffic == "medium":
             score += 5
 
-        return score
+        # Ensure score is clamped strictly between 0 and 100
+        return max(0, min(100, score))
 
     def format_score_summary(self, data=None):
         score = self.calculate(data or self.get_default_accessibility_data())

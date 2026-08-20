@@ -1,0 +1,37 @@
+[tool.pyright]
+extraPaths = [
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "."
+]
+include = [
+    ".",
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "backend",
+    "emergency",
+    "multilingual",
+    "voice",
+    "camera",
+    "speech",
+    "tests"
+]
+
+[tool.pyrefly]
+search-paths = [
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "."
+]
+extraPaths = [
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding",
+    "."
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+    ".",
+    "AI Accessibility + Safe Path Recomendation",
+    "AI_Scene_Understanding"
+]

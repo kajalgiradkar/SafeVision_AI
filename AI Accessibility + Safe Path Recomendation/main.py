@@ -47,31 +47,23 @@ def main():
     destination = dest_address
     destination_coords = f"{dest_lat},{dest_lng}"
 
-    location = LocationService()
+    location_service = LocationService()
+    current_loc = location_service.resolve_current_location()
 
-    gps = RealGPS()
-    latitude, longitude = gps.get_coordinates()
+    latitude = current_loc.latitude
+    longitude = current_loc.longitude
+    address = current_loc.address
 
     if latitude is None or longitude is None:
-        tts.speak("Unable to determine current location. Falling back to mock coordinates.")
-        gps = MockGPS()
-        latitude, longitude = gps.get_coordinates()
-        if latitude is None or longitude is None:
-            tts.speak("Unable to determine current location.")
-            return
-        tts.speak("Using fallback mock location.")
+        tts.speak("Unable to determine current location.")
+        return
 
-    location.update_location(latitude, longitude)
-
-    tts.speak(f"Your current coordinates are {latitude} and {longitude}.")
-    tts.speak("Searching routes now.")
-    geocoder = GeocoderService()
-
-    address = geocoder.get_address(
-        latitude,
-        longitude
-    )
-    tts.speak(f"Your current location is {address}.")
+    if current_loc.provider == "REAL_GPS":
+        tts.speak(f"Your current GPS location is {address}.")
+    elif current_loc.provider == "IP_GEOLOCATION":
+        tts.speak(f"I could not access your GPS. Your approximate network location is {address}.")
+    else:
+        tts.speak(f"GPS is unavailable. Demo location is being used: {address}.")
 
     tts.speak(f"Current location is {address}. Latitude {latitude}, longitude {longitude}.")
     tts.speak("Is this current location correct? Please answer yes or no.")
@@ -117,24 +109,70 @@ def main():
     analyzer = AccessibilityAnalyzer()
     engine = AccessibilityScoreEngine()
 
+    evaluated_routes = []
+
     for index, route in enumerate(routes, start=1):
         accessibility_data = analyzer.analyze(route)
         score = engine.calculate(accessibility_data)
         score_summary = engine.format_score_summary(accessibility_data)
 
+        route.accessibility_data = accessibility_data
+        route.accessibility_score = score
+
+        evaluated_routes.append({
+            "index": index,
+            "route": route,
+            "score": score,
+            "data": accessibility_data
+        })
+
         print("\n==========================")
-        print(f"Route {index}")
+        print(f"Route {index}: {route.summary}")
         route.display()
         print(f"Accessibility Score : {score}/100")
+        print(f"Features: Footpath={accessibility_data.footpath}, Crossing={accessibility_data.crossing}, Traffic={accessibility_data.traffic}, Construction={accessibility_data.construction}")
         print("==========================")
 
-        tts.speak(score_summary)
+    # Rank routes: Primary = highest Accessibility Score, Secondary = shortest duration/distance
+    ranked_routes = sorted(
+        evaluated_routes,
+        key=lambda r: (r["score"], -r["route"].duration_value, -r["route"].distance_value),
+        reverse=True
+    )
+    recommended = ranked_routes[0]
 
-    tts.speak(f"Found {len(routes)} routes. Here are the available routes.")
+    print("\n" + "=" * 40)
+    print("ROUTE COMPARISON & RECOMMENDATION")
+    print("=" * 40)
+    for r in ranked_routes:
+        marker = " [RECOMMENDED SAFEST]" if r == recommended else ""
+        print(f"Route {r['index']} ({r['route'].summary}): Distance={r['route'].distance_text}, Duration={r['route'].duration_text}, Accessibility Score={r['score']}/100{marker}")
+    print("=" * 40 + "\n")
 
-    for index, route in enumerate(routes, start=1):
-        route_text = f"Route {index}: {route.summary}, distance {route.distance_text}, duration {route.duration_text}."
+    tts.speak(f"Found {len(routes)} routes.")
+
+    for item in evaluated_routes:
+        route_text = (
+            f"Route {item['index']} via {item['route'].summary}: "
+            f"distance {item['route'].distance_text}, duration {item['route'].duration_text}, "
+            f"accessibility score {item['score']} out of 100."
+        )
         tts.speak(route_text)
+
+    # Announce recommended safest route
+    rec_text = (
+        f"Recommendation: Route {recommended['index']} via {recommended['route'].summary} is the safest path "
+        f"with an accessibility score of {recommended['score']} out of 100."
+    )
+    print(rec_text)
+    tts.speak(rec_text)
+
+    # Announce hazard warning if construction or open drain exists on recommended route
+    rec_data = recommended["data"]
+    if rec_data.construction:
+        tts.speak("Caution: Construction zones reported along this path.")
+    if rec_data.drain:
+        tts.speak("Caution: Open drains or ditch hazards reported near this path.")
 
 
 if __name__ == "__main__":

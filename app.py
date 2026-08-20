@@ -104,7 +104,7 @@ def main():
             else:
                 try:
                     caption_text = scene.describe(frame)
-                    caption_text = CaptionFormatter.improve(caption_text)
+                    caption_text = CaptionFormatter.format(caption_text)
                     print("\nScene Description:")
                     detected_names = [item["name"] for item in detected_objects]
                     final_scene = fusion.fuse(caption_text, detected_names)
