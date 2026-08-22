@@ -1,5 +1,6 @@
 import os
 import cv2
+import torch 
 from transformers import AutoProcessor, AutoModelForCausalLM
 from PIL import Image
 if __package__:
@@ -34,9 +35,9 @@ class SceneCaption:
             self.model = AutoModelForCausalLM.from_pretrained(
                  ModelConfig.FLORENCE_MODEL,
                 trust_remote_code=True,
+                torch_dtype=torch.float16 if ModelConfig.DEVICE == "cuda" else torch.float32,
                 **load_kwargs,
             ).to(ModelConfig.DEVICE)
-
         try:
             load_model(kwargs)
             print("Florence-2 Loaded Successfully!")
@@ -52,6 +53,9 @@ class SceneCaption:
                    "Failed to load the Florence-2 model. Check that this computer can "
                    "reach https://huggingface.co (firewall, proxy, or internet connection)."
                ) from e
+            
+       #print(f"Florence-2 running on: {ModelConfig.DEVICE}")
+       #print(f"Model dtype: {next(self.model.parameters()).dtype}")
 
     def describe(self, frame):
         return self.generate_caption(frame)
@@ -67,14 +71,19 @@ class SceneCaption:
             text=task_prompt,
             images=image,
             return_tensors="pt"
-        ).to(ModelConfig.DEVICE)
+        ).to(ModelConfig.DEVICE, torch.float16 if ModelConfig.DEVICE == "cuda" else torch.float32)
 
+         import time
+         start_time = time.time()    
          output = self.model.generate(
              input_ids=inputs["input_ids"],
              pixel_values=inputs["pixel_values"],
              max_new_tokens=ModelConfig.MAX_NEW_TOKENS,
              num_beams=ModelConfig.NUM_BEAMS,
         )
+
+         elapsed = time.time() - start_time
+         print(f"DEBUG - Florence-2 caption generation took {elapsed:.2f} seconds.")
 
          generated_text = self.processor.batch_decode(
              output,
