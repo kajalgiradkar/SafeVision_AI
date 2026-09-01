@@ -39,11 +39,17 @@ def detect(frame):
         except Exception:
             name = str(cls)
 
+        conf = float(box.conf[0]) if hasattr(box, "conf") and len(box.conf) > 0 else 1.0
+        # Phase 19: Ignore low-confidence detections below 0.50
+        if conf < 0.50:
+            continue
+
         # box.xyxy[0] is a tensor-like of (x1, y1, x2, y2)
         xyxy = box.xyxy[0]
         x1, y1, x2, y2 = [float(v) for v in xyxy]
         center_x = int(x1 + x2) / 2.0
         center_y = int(y1 + y2) / 2.0
+        box_area = float(max(0.0, (x2 - x1)) * max(0.0, (y2 - y1)))
 
         direction = direction_detector.get_direction(center_x, frame_width)
 
@@ -52,9 +58,10 @@ def detect(frame):
             "center_x": center_x,
             "center_y": center_y,
             "direction": direction,
-            "center_x": float(center_x),
-            "center_y": float(center_y),
             "frame_width": frame_width,
+            "confidence": conf,
+            "confidence_level": "HIGH" if conf >= 0.70 else "MEDIUM",
+            "box_area": box_area,
         })
 
-    return annotated, detected
+    return annotated, detected

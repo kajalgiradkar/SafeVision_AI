@@ -8,6 +8,8 @@ class OSMService:
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter"
     ]
+    _cache = {}
+    CACHE_TTL_SECONDS = 43200.0  # 12 hours
 
     def find_nearby_features(
         self,
@@ -15,8 +17,15 @@ class OSMService:
         longitude,
         radius=150,
         max_retries=1,
-        timeout=5
+        timeout=(1.5, 2.5)
     ):
+        # Round coordinates to ~100m for spatial caching
+        cache_key = (round(float(latitude), 3), round(float(longitude), 3), radius)
+        now = time.time()
+        if cache_key in self._cache:
+            cached_data, cached_time = self._cache[cache_key]
+            if now - cached_time < self.CACHE_TTL_SECONDS:
+                return cached_data
 
         query = f"""
         [out:json][timeout:{timeout}];
@@ -52,7 +61,9 @@ class OSMService:
 
                     if response.ok:
                         try:
-                            return response.json()
+                            parsed_json = response.json()
+                            self._cache[cache_key] = (parsed_json, now)
+                            return parsed_json
                         except ValueError:
                             return None
 

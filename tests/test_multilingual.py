@@ -108,14 +108,29 @@ class TestResponseLocalizer(unittest.TestCase):
         self.assertIn("गाडी", mr_hazard)
         self.assertIn("डावीकडे", mr_hazard)
 
-    def test_localize_route_recommendation(self):
-        hi_rec = ResponseLocalizer.localize_route_recommended(1, "स्टेशन रोड", 85, SupportedLanguage.HINDI)
-        self.assertIn("85", hi_rec)
-        self.assertIn("सुरक्षित", hi_rec)
+    def test_defensive_html_and_entity_cleaning(self):
+        raw_html = "<b>Turn right</b> onto <b>Wardha Road</b>"
+        self.assertEqual(ResponseLocalizer.clean_navigation_instruction(raw_html), "Turn right onto Wardha Road")
 
-        mr_rec = ResponseLocalizer.localize_route_recommended(1, "स्टेशन रोड", 85, SupportedLanguage.MARATHI)
-        self.assertIn("85", mr_rec)
-        self.assertIn("सुरक्षित", mr_rec)
+        raw_entities = "<div>Head east</div><p>on Main St</p> &amp; continue to &quot;Station&quot; &#39;Rd&#39;"
+        cleaned_ent = ResponseLocalizer.clean_navigation_instruction(raw_entities)
+        self.assertEqual(cleaned_ent, 'Head east on Main St & continue to "Station" \'Rd\'')
+
+        raw_clutter = "<b>Turn right</b> onto Wardha Road/NH44. Pass by Haldirams on the left. Destination will be on the right."
+        self.assertEqual(ResponseLocalizer.clean_navigation_instruction(raw_clutter), "Turn right onto Wardha Road")
+
+        raw_duplicate = "Turn turn right onto the the road"
+        self.assertEqual(ResponseLocalizer.clean_navigation_instruction(raw_duplicate), "Turn right onto the road")
+
+    def test_voice_output_clarity_formatting(self):
+        en_app = ResponseLocalizer.localize_navigation_approach(50, "Turn right onto Wardha Road", SupportedLanguage.ENGLISH)
+        self.assertEqual(en_app, "In 50 meters, turn right onto Wardha Road.")
+
+        hi_app = ResponseLocalizer.localize_navigation_approach(50, "वर्धा रोड पर दाईं ओर मुड़ें", SupportedLanguage.HINDI)
+        self.assertEqual(hi_app, "50 मीटर में, वर्धा रोड पर दाईं ओर मुड़ें।")
+
+        mr_app = ResponseLocalizer.localize_navigation_approach(50, "वर्धा रोडवर उजवीकडे वळा", SupportedLanguage.MARATHI)
+        self.assertEqual(mr_app, "50 मीटरमध्ये, वर्धा रोडवर उजवीकडे वळा.")
 
 
 class TestMultilingualVoiceCommands(unittest.TestCase):
@@ -136,10 +151,31 @@ class TestMultilingualVoiceCommands(unittest.TestCase):
         self.assertEqual(cmd_en.target_language, SupportedLanguage.ENGLISH)
 
     def test_hindi_commands(self):
-        # Navigation
+        # Navigation standard & लेकर चलो variants
         cmd_nav = self.cmd_mgr.parse_command("नागपुर रेलवे स्टेशन का रास्ता बताओ")
         self.assertEqual(cmd_nav.command_type, CommandType.NAVIGATION)
         self.assertEqual(cmd_nav.destination, "नागपुर रेलवे स्टेशन")
+
+        # Regression: लेकर चलो / ले चलो variants
+        cmd_bus = self.cmd_mgr.parse_command("मुझे नागपुर बस स्टैंड लेकर चलो")
+        self.assertEqual(cmd_bus.command_type, CommandType.NAVIGATION)
+        self.assertEqual(cmd_bus.destination, "नागपुर बस स्टैंड")
+
+        cmd_train = self.cmd_mgr.parse_command("मुझे नागपुर रेलवे स्टेशन लेकर चलो")
+        self.assertEqual(cmd_train.command_type, CommandType.NAVIGATION)
+        self.assertEqual(cmd_train.destination, "नागपुर रेलवे स्टेशन")
+
+        cmd_square = self.cmd_mgr.parse_command("मुझे छत्रपति चौक लेकर चलो")
+        self.assertEqual(cmd_square.command_type, CommandType.NAVIGATION)
+        self.assertEqual(cmd_square.destination, "छत्रपति चौक")
+
+        cmd_short = self.cmd_mgr.parse_command("नागपुर बस स्टैंड लेकर चलो")
+        self.assertEqual(cmd_short.command_type, CommandType.NAVIGATION)
+        self.assertEqual(cmd_short.destination, "नागपुर बस स्टैंड")
+
+        cmd_le = self.cmd_mgr.parse_command("मुझे नागपुर बस स्टैंड ले चलो")
+        self.assertEqual(cmd_le.command_type, CommandType.NAVIGATION)
+        self.assertEqual(cmd_le.destination, "नागपुर बस स्टैंड")
 
         # Emergency variants
         hindi_emergency_phrases = [

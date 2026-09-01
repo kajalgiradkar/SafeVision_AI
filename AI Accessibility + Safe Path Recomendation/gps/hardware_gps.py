@@ -1,5 +1,6 @@
 # gps/hardware_gps.py
 from typing import Tuple, Optional
+# pyrefly: ignore [missing-import]
 from gps.gps_provider import GPSProvider, LocationProviderType
 
 

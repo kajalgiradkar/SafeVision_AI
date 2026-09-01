@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  safevision-backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: safevision-api
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - PROJECT_NAME=SafeVision AI
+      - LOG_LEVEL=INFO
+      - ALLOWED_ORIGINS=*
+      - GOOGLE_MAPS_DIRECTIONS_API_KEY=${GOOGLE_MAPS_DIRECTIONS_API_KEY:-}
+      - GOOGLE_MAPS_GEOCODING_API_KEY=${GOOGLE_MAPS_GEOCODING_API_KEY:-}
+      - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY:-}
+    restart: unless-stopped

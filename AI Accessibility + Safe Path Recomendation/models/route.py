@@ -1,15 +1,20 @@
+# AI Accessibility + Safe Path Recomendation/models/route.py
+from typing import List, Optional, Tuple, Dict, Any
+from models.route_step import RouteStep
+
+
 class Route:
 
     def __init__(
         self,
-        distance_text,
-        distance_value,
-        duration_text,
-        duration_value,
-        summary,
-        polyline
+        distance_text: str,
+        distance_value: int,
+        duration_text: str,
+        duration_value: int,
+        summary: str,
+        polyline: str,
+        steps: Optional[List[RouteStep]] = None
     ):
-
         self.distance_text = distance_text
         self.distance_value = distance_value
 
@@ -18,8 +23,9 @@ class Route:
 
         self.summary = summary
         self.polyline = polyline
+        self.steps: List[RouteStep] = list(steps) if steps is not None else []
 
-    def decode_polyline(self):
+    def decode_polyline(self) -> List[Tuple[float, float]]:
         """Decode Google Maps encoded polyline into a list of (latitude, longitude) tuples."""
         if not self.polyline:
             return []
@@ -58,7 +64,7 @@ class Route:
 
         return coordinates
 
-    def get_sample_coordinates(self, max_samples=3):
+    def get_sample_coordinates(self, max_samples: int = 3) -> List[Tuple[float, float]]:
         """Return representative sample (lat, lng) points along the route."""
         coords = self.decode_polyline()
         if not coords:
@@ -72,10 +78,22 @@ class Route:
             samples.append(coords[-1])
         return samples[:max_samples]
 
-    def display(self):
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert route data into a dictionary representation."""
+        return {
+            "summary": self.summary,
+            "distance_text": self.distance_text,
+            "distance_value": self.distance_value,
+            "duration_text": self.duration_text,
+            "duration_value": self.duration_value,
+            "polyline": self.polyline,
+            "steps": [s.to_dict() for s in self.steps]
+        }
 
+    def display(self):
         print("---------------------------")
         print("Road      :", self.summary)
         print("Distance  :", self.distance_text)
         print("Duration  :", self.duration_text)
+        print("Steps     :", len(self.steps))
         print("---------------------------")

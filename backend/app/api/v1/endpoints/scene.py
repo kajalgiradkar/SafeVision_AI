@@ -1,7 +1,7 @@
 # backend/app/api/v1/endpoints/scene.py
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, UploadFile, HTTPException, Depends
+from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, Query
 from backend.app.schemas.scene import SceneAnalysisResponse
 from backend.app.services.scene_service import SceneService
 
@@ -22,10 +22,11 @@ def get_scene_service() -> SceneService:
     "/scene/analyze",
     response_model=SceneAnalysisResponse,
     summary="Analyze Scene Frame",
-    description="Accepts an image file from the camera stream, performs YOLOv8 detection, MiDaS depth estimation, BLIP captioning, and safety event extraction."
+    description="Accepts an image file from the camera stream, performs YOLOv8 detection, MiDaS depth estimation, BLIP captioning, and safety event extraction in the requested language."
 )
 async def analyze_scene(
     file: UploadFile = File(..., description="Camera image frame (JPEG, PNG, WebP)"),
+    lang: str = Query("en", description="Target language code (e.g. en, hi, mr)"),
     service: SceneService = Depends(get_scene_service)
 ) -> SceneAnalysisResponse:
     if not file.content_type or not file.content_type.startswith("image/"):
@@ -42,8 +43,10 @@ async def analyze_scene(
         if frame is None or frame.size == 0:
             raise HTTPException(status_code=400, detail="Could not decode image. Corrupted or unsupported image format.")
 
-        result = service.analyze_frame(frame)
+        from starlette.concurrency import run_in_threadpool
+        result = await run_in_threadpool(service.analyze_frame, frame, lang)
         return result
+
 
     except HTTPException:
         raise

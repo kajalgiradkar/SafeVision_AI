@@ -127,29 +127,31 @@ class AccessibilityAnalyzer:
         if hasattr(target, "get_sample_coordinates") or hasattr(target, "polyline"):
             sample_coords = []
             if hasattr(target, "get_sample_coordinates"):
-                sample_coords = target.get_sample_coordinates(max_samples=3)
+                sample_coords = target.get_sample_coordinates(max_samples=2)
             elif hasattr(target, "decode_polyline"):
                 coords = target.decode_polyline()
                 if coords:
-                    step = max(1, len(coords) // 3)
-                    sample_coords = [coords[i] for i in range(0, len(coords), step)]
+                    sample_coords = [coords[0], coords[-1]]
 
             if not sample_coords:
                 # If route has no coordinates, return default safe baseline
                 return self.convert_osm_to_accessibility_data({"elements": []})
 
-            # Aggregate elements across sampled waypoints along the route
+            # Aggregate elements across sampled waypoints concurrently
+            from concurrent.futures import ThreadPoolExecutor, as_completed
             all_elements = []
-            api_failed = False
-            for lat, lng in sample_coords:
-                raw_osm = self.osm_service.find_nearby_features(lat, lng, radius=radius)
-                if raw_osm is None:
-                    api_failed = True
-                    continue
-                all_elements.extend(raw_osm.get("elements", []))
-
-            if api_failed and len(all_elements) == 0:
-                return self.convert_osm_to_accessibility_data(None)
+            with ThreadPoolExecutor(max_workers=len(sample_coords)) as executor:
+                futures = {
+                    executor.submit(self.osm_service.find_nearby_features, lat, lng, radius): (lat, lng)
+                    for lat, lng in sample_coords
+                }
+                for f in as_completed(futures):
+                    try:
+                        raw_osm = f.result()
+                        if raw_osm and "elements" in raw_osm:
+                            all_elements.extend(raw_osm["elements"])
+                    except Exception:
+                        pass
 
             return self.convert_osm_to_accessibility_data({"elements": all_elements})
 

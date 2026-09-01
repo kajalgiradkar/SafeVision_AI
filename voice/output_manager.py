@@ -1,7 +1,14 @@
 # voice/output_manager.py
+"""
+SafeVision AI — Voice Output Manager with Prioritized Queue and Preemption.
+Ensures single-channel speech output, emergency preemption, cooldown suppression,
+and unfragmented natural sentence delivery.
+"""
 import sys
 import time
+import queue
 import threading
+from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
 from typing import Optional
@@ -21,9 +28,28 @@ class SpeechPriority(IntEnum):
     GENERAL_INFO = 5
 
 
+@dataclass(order=True)
+class QueuedSpeechItem:
+    priority: int
+    timestamp: float
+    sequence_id: int
+    text: str = field(compare=False)
+    language: SupportedLanguage = field(compare=False)
+    force: bool = field(compare=False, default=False)
+
+
 class VoiceOutputManager:
     _instance = None
     _lock = threading.Lock()
+
+    @classmethod
+    def reset_instance(cls):
+        """Reset singleton instance (useful for clean unit testing)."""
+        with cls._lock:
+            if cls._instance is not None:
+                cls._instance._phrase_timestamps.clear()
+                cls._instance.last_spoken_text = None
+            cls._instance = None
 
     def __new__(cls, *args, **kwargs):
         with cls._lock:
@@ -32,7 +58,7 @@ class VoiceOutputManager:
                 cls._instance._initialized = False
             return cls._instance
 
-    def __init__(self, tts_engine=None, default_language: SupportedLanguage = SupportedLanguage.ENGLISH):
+    def __init__(self, tts_engine=None, default_language: SupportedLanguage = SupportedLanguage.ENGLISH, async_queue: bool = False):
         if getattr(self, "_initialized", False):
             if tts_engine is not None:
                 self.tts_engine = tts_engine
@@ -45,7 +71,22 @@ class VoiceOutputManager:
         self._cooldown_seconds: float = 3.0
         self._phrase_timestamps: dict[str, float] = {}
         self._speech_lock = threading.Lock()
+
+        # Prioritized Speech Queue
+        self._speech_queue: queue.PriorityQueue[QueuedSpeechItem] = queue.PriorityQueue()
+        self._seq_counter: int = 0
+        self._seq_lock = threading.Lock()
+        self._is_speaking = False
+        self._current_speaking_priority: Optional[SpeechPriority] = None
+
+        # Background worker for asynchronous queue processing
+        self._worker_running = False
+        self._worker_thread: Optional[threading.Thread] = None
+        self._stop_worker_event = threading.Event()
+
         self._initialized = True
+        if async_queue:
+            self.start_queue_worker()
 
     def set_language(self, language: SupportedLanguage):
         self.current_language = language
@@ -66,6 +107,87 @@ class VoiceOutputManager:
                 print(f"[VoiceOutputManager] TTS initialization fallback: {exc}")
                 return None
 
+    def start_queue_worker(self):
+        """Start single background worker thread for non-blocking speech playback."""
+        with self._speech_lock:
+            if self._worker_running:
+                return
+            self._worker_running = True
+            self._stop_worker_event.clear()
+            self._worker_thread = threading.Thread(
+                target=self._queue_worker_loop,
+                name="SafeVision-TTS-QueueWorker",
+                daemon=True
+            )
+            self._worker_thread.start()
+
+    def stop_queue_worker(self):
+        """Stop background speech worker thread."""
+        with self._speech_lock:
+            if not self._worker_running:
+                return
+            self._worker_running = False
+            self._stop_worker_event.set()
+
+        # Send poison pill item to unblock queue get
+        self._speech_queue.put(QueuedSpeechItem(
+            priority=-999,
+            timestamp=time.time(),
+            sequence_id=0,
+            text="__POISON_PILL__",
+            language=self.current_language
+        ))
+
+        if self._worker_thread and self._worker_thread.is_alive():
+            self._worker_thread.join(timeout=2.0)
+        self._worker_thread = None
+
+    def _queue_worker_loop(self):
+        """Dedicated worker executing speech one-by-one from the priority queue."""
+        while not self._stop_worker_event.is_set():
+            try:
+                item = self._speech_queue.get(timeout=1.0)
+                if item.text == "__POISON_PILL__":
+                    self._speech_queue.task_done()
+                    break
+
+                self._current_speaking_priority = SpeechPriority(item.priority)
+                self._is_speaking = True
+                self._dispatch_speak(item.text, item.language)
+                self._is_speaking = False
+                self._current_speaking_priority = None
+                self._speech_queue.task_done()
+            except queue.Empty:
+                continue
+            except Exception as e:
+                self._is_speaking = False
+                self._current_speaking_priority = None
+                print(f"[VoiceOutputManager] Worker error: {e}")
+
+    def _preempt_lower_priority_speech(self):
+        """
+        Emergency preemption:
+        Flush lower-priority queued items and interrupt active speech if it's lower priority.
+        """
+        # 1. Drain lower priority items from queue
+        retained = []
+        while not self._speech_queue.empty():
+            try:
+                item = self._speech_queue.get_nowait()
+                if item.priority <= SpeechPriority.IMMEDIATE_HAZARD:
+                    retained.append(item)
+                self._speech_queue.task_done()
+            except queue.Empty:
+                break
+
+        for item in retained:
+            self._speech_queue.put(item)
+
+        # 2. Stop active engine if playing lower-priority message
+        if self._is_speaking and self._current_speaking_priority is not None:
+            if self._current_speaking_priority > SpeechPriority.IMMEDIATE_HAZARD:
+                self.stop()
+
     def speak(
         self,
         text: str,
@@ -73,7 +195,11 @@ class VoiceOutputManager:
         language: Optional[SupportedLanguage] = None,
         force: bool = False
     ) -> bool:
-        """Priority-aware and language-aware voice announcement with cooldown protection."""
+        """
+        Priority-aware and language-aware voice announcement with cooldown protection.
+        Synchronous direct dispatch when worker is off (for tests/fast calls),
+        or queued dispatch when async worker is active.
+        """
         if not text or not text.strip():
             return False
 
@@ -92,25 +218,50 @@ class VoiceOutputManager:
             self.last_spoken_text = clean_text
             self._current_priority = priority
 
-            engine = self._get_tts()
-            if engine is not None:
-                try:
-                    # If engine supports language parameter
-                    if hasattr(engine, "speak"):
-                        import inspect
-                        sig = inspect.signature(engine.speak)
-                        if "language" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
-                            return engine.speak(clean_text, language=target_lang)
-                        else:
-                            engine.speak(clean_text)
-                            return True
-                    return True
-                except Exception as exc:
-                    print(f"[VoiceOutputManager] TTS speak error: {exc} - Text: '{clean_text}'")
-                    return False
-            else:
-                print(f"[VoiceOutput - NO TTS] [{target_lang.value}] [{priority.name}] {clean_text}")
+            # Emergency Preemption
+            if priority <= SpeechPriority.IMMEDIATE_HAZARD:
+                self._preempt_lower_priority_speech()
+
+            # If async queue worker is active, push to queue
+            if self._worker_running:
+                with self._seq_lock:
+                    self._seq_counter += 1
+                    seq_id = self._seq_counter
+
+                item = QueuedSpeechItem(
+                    priority=int(priority),
+                    timestamp=current_time,
+                    sequence_id=seq_id,
+                    text=clean_text,
+                    language=target_lang,
+                    force=force
+                )
+                self._speech_queue.put(item)
                 return True
+
+            # Synchronous direct speech mode
+            return self._dispatch_speak(clean_text, target_lang)
+
+    def _dispatch_speak(self, clean_text: str, target_lang: SupportedLanguage) -> bool:
+        """Directly invokes the underlying TTS engine in an unfragmented manner."""
+        engine = self._get_tts()
+        if engine is not None:
+            try:
+                if hasattr(engine, "speak"):
+                    import inspect
+                    sig = inspect.signature(engine.speak)
+                    if "language" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+                        return engine.speak(clean_text, language=target_lang)
+                    else:
+                        engine.speak(clean_text)
+                        return True
+                return True
+            except Exception as exc:
+                print(f"[VoiceOutputManager] TTS speak error: {exc} - Text: '{clean_text}'")
+                return False
+        else:
+            print(f"[VoiceOutput - NO TTS] [{target_lang.value}] [{self._current_priority.name}] {clean_text}")
+            return True
 
     def repeat(self, language: Optional[SupportedLanguage] = None) -> bool:
         """Repeat the last spoken message."""
@@ -122,7 +273,7 @@ class VoiceOutputManager:
         return self.speak(self.last_spoken_text, priority=SpeechPriority.GENERAL_INFO, language=target_lang, force=True)
 
     def stop(self):
-        """Stop active speech output."""
+        """Stop active speech output immediately."""
         engine = self._get_tts()
         if engine is not None:
             if hasattr(engine, "pyttsx3_engine") and engine.pyttsx3_engine is not None:

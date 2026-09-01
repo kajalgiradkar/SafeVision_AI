@@ -1,0 +1,26 @@
+# render.yaml
+# Declarative infrastructure as code for 1-click cloud deployment on Render
+services:
+  - type: web
+    name: safevision-ai
+    runtime: docker
+    dockerfilePath: Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PROJECT_NAME
+        value: SafeVision AI
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ALLOWED_ORIGINS
+        value: "*"
+      - key: GOOGLE_MAPS_DIRECTIONS_API_KEY
+        sync: false
+      - key: GOOGLE_MAPS_GEOCODING_API_KEY
+        sync: false
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false

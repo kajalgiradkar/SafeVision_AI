@@ -55,25 +55,41 @@ class SceneCaption:
         return self.generate_caption(frame)
 
     def generate_caption(self, frame):
+        if frame is None or frame.size == 0:
+            return "Unable to capture image."
 
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        # 1. Resize large frames for fast Vision-Transformer encoding (max 384px)
+        h, w = frame.shape[:2]
+        max_dim = 384
+        if max(h, w) > max_dim:
+            scale = max_dim / float(max(h, w))
+            new_w, new_h = int(w * scale), int(h * scale)
+            proc_frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        else:
+            proc_frame = frame
+
+        rgb_frame = cv2.cvtColor(proc_frame, cv2.COLOR_BGR2RGB)
         image = Image.fromarray(rgb_frame)
 
-        inputs = self.processor(
-            images=image,
-            return_tensors="pt"
-        ).to(ModelConfig.DEVICE)
+        import torch
+        with torch.inference_mode():
+            inputs = self.processor(
+                images=image,
+                return_tensors="pt"
+            ).to(ModelConfig.DEVICE)
 
-        output = self.model.generate(
-            **inputs,
-            max_new_tokens=ModelConfig.MAX_NEW_TOKENS,
-            min_new_tokens=ModelConfig.MIN_NEW_TOKENS,
-            num_beams=ModelConfig.NUM_BEAMS,
-        )
+            output = self.model.generate(
+                **inputs,
+                max_new_tokens=ModelConfig.MAX_NEW_TOKENS,
+                min_new_tokens=ModelConfig.MIN_NEW_TOKENS,
+                num_beams=ModelConfig.NUM_BEAMS,
+                do_sample=False,
+            )
 
-        caption = self.processor.decode(
-            output[0],
-            skip_special_tokens=True
-        )
+            caption = self.processor.decode(
+                output[0],
+                skip_special_tokens=True
+            )
 
         return caption
+

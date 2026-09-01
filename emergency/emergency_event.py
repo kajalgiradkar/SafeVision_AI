@@ -29,7 +29,12 @@ class EmergencyEvent(BaseModel):
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     source: str = "voice"
     reason: Optional[str] = None
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
     location: Optional[EmergencyLocation] = None
     navigation_context: Optional[Dict[str, Any]] = None
     cancellation_reason: Optional[str] = None
+    contact_name: Optional[str] = None
+    contact_number: Optional[str] = None
     dispatch_log: List[Dict[str, Any]] = Field(default_factory=list)
+

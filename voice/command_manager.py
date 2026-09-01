@@ -14,6 +14,7 @@ for p in (str(ROOT), str(NAV_DIR)):
 
 from multilingual.language_config import SupportedLanguage, normalize_language
 from multilingual.language_detector import LanguageDetector
+from multilingual.stt_normalizer import STTNormalizer
 
 
 class CommandType(str, Enum):
@@ -36,6 +37,7 @@ class ParsedCommand(BaseModel):
     target_language: Optional[SupportedLanguage] = None
     detected_language: Optional[SupportedLanguage] = None
     confidence: float = 1.0
+    confidence_level: str = "HIGH"  # HIGH, MEDIUM, LOW
 
 
 class VoiceCommandManager:
@@ -93,13 +95,18 @@ class VoiceCommandManager:
             return ParsedCommand(
                 command_type=CommandType.UNKNOWN,
                 raw_text="",
-                detected_language=self.current_language
+                detected_language=self.current_language,
+                confidence=0.0,
+                confidence_level="LOW"
             )
 
         detected_lang = LanguageDetector.detect(text, default=self.current_language)
 
+        # 0. Apply STT Normalizer (handles spacing errors, accents, and concatenations like 'पुष्टीकर')
+        normalized_text = STTNormalizer.normalize(text)
+
         # Normalize text while preserving original casing for destination extraction
-        clean_cased = re.sub(r"[?!.,:;\"\'`~@#$%^&*()_+=/\\|<>{}[\]]", " ", text.strip())
+        clean_cased = re.sub(r"[?!.,:;\"\'`~@#$%^&*()_+=/\\|<>{}[\]\-\u0964\u0965]", " ", normalized_text.strip())
         clean_cased = " ".join(clean_cased.split())
         clean_text = clean_cased.lower()
 
@@ -118,7 +125,9 @@ class VoiceCommandManager:
                     command_type=CommandType.LANGUAGE_SWITCH,
                     raw_text=text,
                     target_language=target_lang,
-                    detected_language=detected_lang
+                    detected_language=detected_lang,
+                    confidence=1.0,
+                    confidence_level="HIGH"
                 )
 
         # 2. Confirmation Commands
@@ -126,39 +135,40 @@ class VoiceCommandManager:
             # English
             r"^confirm$", r"^confirm\s+emergency$", r"^yes$", r"^yeah$", r"^yup$", r"^send\s+it$", r"^do\s+it$", r"^sure$", r"^affirmative$", r"^correct$", r"^send$",
             # Hindi (Devanagari & Roman)
-            r"^पुष्टि\s+करें$", r"^पुष्टि\s+करो$", r"^पुष्टि\s+कर$", r"^पुष्टि\s+करे$", r"^पुष्टि$",
+            r"^पुष्टि\s*करें$", r"^पुष्टि\s*करो$", r"^पुष्टि\s*कर$", r"^पुष्टि\s*करे$", r"^पुष्टि$",
+            r"^पुष्टी\s*करें$", r"^पुष्टी\s*करो$", r"^पुष्टी\s*कर$", r"^पुष्टी\s*करे$", r"^पुष्टी$",
             r"^हाँ$", r"^हां$", r"^भेज\s+दो$", r"^भेजो$", r"^भेज$",
             r"^कन्फर्म$", r"^कन्फर्म\s+इमरजेंसी$", r"^कन्फर्म\s+करें$", r"^कन्फर्म\s+करो$", r"^कन्फर्म\s+कर$", r"^सही\s+है$", r"^ठीक\s+है$",
-            r"^pushti\s+kare$", r"^pushti\s+karen$", r"^pushti\s+karo$", r"^pushti\s+kar$", r"^pushti$",
-            r"^pusti\s+karo$", r"^pusti\s+kare$", r"^pusti\s+kar$", r"^pusti$",
+            r"^pushti\s*kare$", r"^pushti\s*karen$", r"^pushti\s*karo$", r"^pushti\s*kar$", r"^pushti$",
+            r"^pusti\s*karo$", r"^pusti\s*kare$", r"^pusti\s*kar$", r"^pusti$",
             r"^haan$", r"^ha$", r"^bhejo$", r"^bhej\s+do$", r"^bhej$", r"^sahi\s+hai$", r"^theek\s+hai$", r"^ji\s+haan$", r"^kanfarm$",
             # Marathi (Devanagari & Roman)
-            r"^पुष्टी\s+करा$", r"^पुष्टी\s+कर$", r"^पुष्टी$",
-            r"^पुष्टि\s+करा$", r"^पुष्टि\s+कर$",
+            r"^पुष्टी\s*करा$", r"^पुष्टी\s*कर$", r"^पुष्टी$",
+            r"^पुष्टि\s*करा$", r"^पुष्टि\s*कर$",
             r"^होय$", r"^हो$", r"^पाठवा$", r"^कन्फर्म\s+करा$", r"^बरोबर\s+आहे$",
-            r"^pushti\s+kara$", r"^pushti\s+kar$", r"^pusti\s+kara$", r"^pusti\s+kar$", r"^hoy$", r"^pathva$", r"^pathwa$", r"^pathva\s+he$", r"^barobar$", r"^confirm\s+kara$", r"^kanfarm\s+kara$",
+            r"^pushti\s*kara$", r"^pushti\s*kar$", r"^pusti\s*kara$", r"^pusti\s*kar$", r"^hoy$", r"^pathva$", r"^pathwa$", r"^pathva\s+he$", r"^barobar$", r"^confirm\s+kara$", r"^kanfarm\s+kara$",
         ]
         for pattern in confirm_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.CONFIRM, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.CONFIRM, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 3. Cancellation Commands
         cancel_patterns = [
             # English
             r"^cancel$", r"^cancel\s+emergency$", r"^no$", r"^nope$", r"^abort$", r"^nevermind$", r"^dont\s+send$", r"^stop\s+emergency$",
             # Hindi (Devanagari & Roman)
-            r"^रद्द\s+करें$", r"^रद्द\s+करो$", r"^रद्द\s+कर$", r"^रद्द\s+करे$", r"^रद्द$",
+            r"^रद्द\s*करें$", r"^रद्द\s*करो$", r"^रद्द\s*कर$", r"^रद्द\s*करे$", r"^रद्द$",
             r"^नहीं$", r"^ना$", r"^कैंसिल$", r"^मत\s+भेजो$", r"^रोक\s+दो$",
-            r"^radd\s+kare$", r"^radd\s+karen$", r"^radd\s+karo$", r"^radd\s+kar$", r"^radd$",
-            r"^rad\s+karo$", r"^rad\s+kare$", r"^rad\s+kar$", r"^rad$",
+            r"^radd\s*kare$", r"^radd\s*karen$", r"^radd\s*karo$", r"^radd\s*kar$", r"^radd$",
+            r"^rad\s*karo$", r"^rad\s*kare$", r"^rad\s*kar$", r"^rad$",
             r"^nahi$", r"^nahin$", r"^na$", r"^mat\s+bhejo$", r"^cancel\s+karo$", r"^rok\s+do$",
             # Marathi (Devanagari & Roman)
-            r"^रद्द\s+करा$", r"^रद्द\s+कर$", r"^नाही$", r"^नको$", r"^कॅन्सल$", r"^थांबवा$", r"^पाठवू\s+नका$",
-            r"^radda\s+kara$", r"^radda\s+kar$", r"^radd\s+kara$", r"^radd\s+kar$", r"^rad\s+kara$", r"^rad\s+kar$", r"^radda$", r"^nako$", r"^cancel\s+kara$", r"^thambva$", r"^pathvu\s+naka$",
+            r"^रद्द\s*करा$", r"^रद्द\s*कर$", r"^नाही$", r"^नको$", r"^कॅन्सल$", r"^थांबवा$", r"^पाठवू\s+नका$",
+            r"^radda\s*kara$", r"^radda\s*kar$", r"^radd\s*kara$", r"^radd\s*kar$", r"^rad\s*kara$", r"^rad\s*kar$", r"^radda$", r"^nako$", r"^cancel\s+kara$", r"^thambva$", r"^pathvu\s+naka$",
         ]
         for pattern in cancel_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.CANCEL, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.CANCEL, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 4. Emergency Commands
         emergency_patterns = [
@@ -173,7 +183,7 @@ class VoiceCommandManager:
         ]
         for pattern in emergency_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.EMERGENCY, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.EMERGENCY, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 5. Stop Navigation Commands
         stop_patterns = [
@@ -188,7 +198,7 @@ class VoiceCommandManager:
         ]
         for pattern in stop_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.STOP, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.STOP, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 6. Repeat Commands
         repeat_patterns = [
@@ -203,14 +213,14 @@ class VoiceCommandManager:
         ]
         for pattern in repeat_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.REPEAT, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.REPEAT, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 7. Location Inquiries
         location_patterns = [
             # English
             r"where\s+am\s+i", r"what\s+is\s+my\s+location", r"my\s+current\s+location", r"current\s+location", r"my\s+location", r"^location$", r"where\s+am\s+i\s+right\s+now", r"tell\s+me\s+my\s+location",
             # Hindi (Devanagari & Roman)
-            r"मैं\s+कहाँ\s+हूँ", r"मैं\s+कहा\s+हूँ", r"मेरी\s+लोकेशन\s+क्या\s+है", r"स्थान\s+बताओ", r"वर्तमान\s+स्थान", r"मेरा\s+स्थान", r"मैं\s+किधर\s+हूँ", r"मेरी\s+जगह\s+बताओ",
+            r"मैं\s+कहाँ\s+हूँ", r"मैं\s+कहा\s+हूँ", r"मे\s+कहा\s+हू", r"मेरी\s+लोकेशन\s+क्या\s+है", r"स्थान\s+बताओ", r"वर्तमान\s+स्थान", r"मेरा\s+स्थान", r"मैं\s+किधर\s+हूँ", r"मेरी\s+जगह\s+बताओ",
             r"main\s+kahan\s+hun", r"main\s+kahan\s+hoon", r"main\s+kaha\s+hun", r"main\s+kaha\s+hoon", r"mai\s+kahan\s+hun", r"mai\s+kaha\s+hun",
             r"meri\s+location\s+kya\s+hai", r"mera\s+location\s+kya\s+hai", r"sthan\s+batao", r"vartaman\s+sthan", r"mera\s+sthan", r"meri\s+sthiti\s+kya\s+hai", r"meri\s+jagah\s+kya\s+hai", r"main\s+kidhar\s+hun", r"kahan\s+hun\s+main", r"kaha\s+hu\s+main", r"kahan\s+hu", r"kaha\s+hun",
             # Marathi (Devanagari & Roman)
@@ -219,7 +229,7 @@ class VoiceCommandManager:
         ]
         for pattern in location_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.LOCATION, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.LOCATION, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 8. Scene Description Inquiries
         scene_patterns = [
@@ -234,7 +244,7 @@ class VoiceCommandManager:
         ]
         for pattern in scene_patterns:
             if re.search(pattern, clean_text):
-                return ParsedCommand(command_type=CommandType.SCENE_DESCRIPTION, raw_text=text, detected_language=detected_lang)
+                return ParsedCommand(command_type=CommandType.SCENE_DESCRIPTION, raw_text=text, detected_language=detected_lang, confidence=1.0, confidence_level="HIGH")
 
         # 9. Generic "start navigation" without inline destination
         generic_nav = [
@@ -253,14 +263,19 @@ class VoiceCommandManager:
                     command_type=CommandType.NAVIGATION,
                     raw_text=text,
                     destination=None,
-                    detected_language=detected_lang
+                    detected_language=detected_lang,
+                    confidence=1.0,
+                    confidence_level="HIGH"
                 )
 
         # 10. Navigation Directives (with destination extraction)
         nav_patterns = [
+
             # English
             (r"^navigate\s+to\s+(.+)$", 1),
             (r"^take\s+me\s+to\s+(.+)$", 1),
+            (r"^give\s+me\s+directions\s+to\s+(.+)$", 1),
+            (r"^give\s+directions\s+to\s+(.+)$", 1),
             (r"^directions\s+to\s+(.+)$", 1),
             (r"^route\s+to\s+(.+)$", 1),
             (r"^go\s+to\s+(.+)$", 1),
@@ -268,35 +283,50 @@ class VoiceCommandManager:
             (r"^find\s+route\s+to\s+(.+)$", 1),
             (r"^start\s+navigation\s+to\s+(.+)$", 1),
             (r"^guide\s+me\s+to\s+(.+)$", 1),
+            (r"^show\s+me\s+the\s+route\s+to\s+(.+)$", 1),
+            (r"^tell\s+me\s+the\s+way\s+to\s+(.+)$", 1),
             # Hindi Devanagari
             (r"^नेविगेट\s+करें\s+(.+)$", 1),
             (r"^नेविगेट\s+करो\s+(.+)$", 1),
-            (r"^(?:मुझे\s+)?(.+?)\s+का\s+रास्ता\s+बताओ$", 1),
-            (r"^(?:मुझे\s+)?(.+?)\s+का\s+मार्ग\s+बताओ$", 1),
+            (r"^(?:मुझे\s+)?(.+?)(?:\s*का|\s+का)?\s+रास्ता\s+बताओ$", 1),
+            (r"^(?:मुझे\s+)?(.+?)(?:\s*का|\s+का)?\s+मार्ग\s+बताओ$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+लेकर\s+चलो$", 1),
             (r"^(?:मुझे\s+)?(.+?)\s+ले\s+चलो$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+ले\s+के\s+चलो$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+ले\s+चलिए$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+लेकर\s+चलिए$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+जाना\s+है$", 1),
+            (r"^(?:मुझे\s+)?(.+?)\s+चलो$", 1),
             (r"^(.+?)\s+जाओ$", 1),
             # Hindi Roman
             (r"^(?:mujhe\s+)?(.+?)\s+ka\s+rasta\s+batao$", 1),
             (r"^(?:mujhe\s+)?(.+?)\s+ka\s+raasta\s+batao$", 1),
             (r"^(?:mujhe\s+)?(.+?)\s+ka\s+marg\s+batao$", 1),
+            (r"^(?:mujhe\s+)?(.+?)\s+lekar\s+chalo$", 1),
             (r"^(?:mujhe\s+)?(.+?)\s+le\s+chalo$", 1),
+            (r"^(?:mujhe\s+)?(.+?)\s+le\s+ke\s+chalo$", 1),
+            (r"^(?:mujhe\s+)?(.+?)\s+jana\s+hai$", 1),
             (r"^navigate\s+karo\s+(.+)$", 1),
             (r"^navigate\s+karen\s+(.+)$", 1),
             (r"^(?:mujhe\s+)?(.+?)\s+chalo$", 1),
             (r"^(.+?)\s+jao$", 1),
             # Marathi Devanagari
             (r"^नेव्हिगेट\s+करा\s+(.+)$", 1),
-            (r"^(?:मला\s+)?(.+?)\s+चा\s+रस्ता\s+दाखवा$", 1),
-            (r"^(?:मला\s+)?(.+?)\s+चा\s+मार्ग\s+दाखवा$", 1),
-            (r"^(?:मला\s+)?(.+?)(?:ला)?\s+घेऊन\s+चला$", 1),
+            (r"^(?:मला\s+)?(.+?)\s*(?:चा\s+)?रस्ता\s+(?:सांगा|दाखवा)$", 1),
+            (r"^(?:मला\s+)?(.+?)\s*(?:चा\s+)?मार्ग\s+(?:सांगा|दाखवा)$", 1),
+            (r"^(?:मला\s+)?(.+?)(?:ला|कडे)?\s+घेऊन\s+चला$", 1),
+            (r"^(?:मला\s+)?(.+?)(?:ला|कडे)?\s+घेऊन\s+जा$", 1),
             (r"^(?:मला\s+)?(.+?)\s+कडे\s+चला$", 1),
+            (r"^(?:मला\s+)?(.+?)(?:ला|कडे)?\s+जायचं\s+आहे$", 1),
+            (r"^(?:मला\s+)?(.+?)(?:ला|कडे)?\s+जायचे\s+आहे$", 1),
             (r"^(.+?)\s+जा$", 1),
             # Marathi Roman
-            (r"^(?:mala\s+)?(.+?)\s+cha\s+rasta\s+dakhva$", 1),
-            (r"^(?:mala\s+)?(.+?)\s+cha\s+rasta\s+dakhav$", 1),
-            (r"^(?:mala\s+)?(.+?)\s+cha\s+marg\s+dakhva$", 1),
+            (r"^(?:mala\s+)?(.+?)\s*(?:cha\s+)?rasta\s+(?:sanga|dakhva|dakhav)$", 1),
+            (r"^(?:mala\s+)?(.+?)\s*(?:cha\s+)?marg\s+(?:sanga|dakhva)$", 1),
+            (r"^(?:mala\s+)?(.+?)(?:la|kade)?\s+gheun\s+chala$", 1),
             (r"^(?:mala\s+)?(.+?)\s+kade\s+chala$", 1),
-            (r"^(?:mala\s+)?(.+?)(?:la)?\s+gheun\s+chala$", 1),
+            (r"^(?:mala\s+)?(.+?)(?:la|kade)?\s+jaycha\s+aahe$", 1),
+            (r"^(?:mala\s+)?(.+?)(?:la|kade)?\s+jaycha\s+ahe$", 1),
             (r"^navigate\s+kara\s+(.+)$", 1),
             (r"^(.+?)\s+ja$", 1),
         ]
@@ -304,24 +334,134 @@ class VoiceCommandManager:
             match = re.search(pattern, clean_cased, re.IGNORECASE)
             if match:
                 dest = match.group(grp).strip()
+                # Strip trailing grammatical case inflections if attached to landmark
+                dest = re.sub(r"\s+(?:ला|कडे|को|का|चा|kade|la|ko|ka|cha)$", "", dest, flags=re.IGNORECASE).strip()
+                # Also strip if attached to word without space (e.g. चौकला -> चौक or स्टेशनचा -> स्टेशन)
+                if dest.endswith("चा") and len(dest) > 3:
+                    dest = dest[:-2].strip()
+                elif dest.endswith("का") and len(dest) > 3:
+                    dest = dest[:-2].strip()
+                elif dest.endswith("ला") and len(dest) > 3 and not dest.endswith("किल्ला"):
+                    dest = dest[:-2].strip()
+                elif dest.endswith("कडे") and len(dest) > 4:
+                    dest = dest[:-3].strip()
+                elif dest.lower().endswith("cha") and len(dest) > 5:
+                    dest = dest[:-3].strip()
+                elif dest.lower().endswith("ka") and len(dest) > 4:
+                    dest = dest[:-2].strip()
+                elif dest.lower().endswith("kade") and len(dest) > 6:
+                    dest = dest[:-4].strip()
+                elif dest.lower().endswith("la") and len(dest) > 4 and not dest.lower().endswith("killa"):
+                    dest = dest[:-2].strip()
+
+
                 if not dest:
                     return ParsedCommand(
                         command_type=CommandType.NAVIGATION,
                         raw_text=text,
                         destination=None,
-                        detected_language=detected_lang
+                        detected_language=detected_lang,
+                        confidence=1.0,
+                        confidence_level="HIGH"
                     )
                 return ParsedCommand(
                     command_type=CommandType.NAVIGATION,
                     raw_text=text,
                     destination=dest,
-                    detected_language=detected_lang
+                    detected_language=detected_lang,
+                    confidence=1.0,
+                    confidence_level="HIGH"
                 )
+
+        # 11. Fuzzy Matching Fallback across canonical command phrase dictionaries
+        # For non-navigation short commands (CONFIRM, CANCEL, EMERGENCY, STOP, REPEAT, LOCATION, SCENE)
+        fuzzy_command_candidates = [
+            (CommandType.CONFIRM, [
+                "confirm", "confirm emergency", "yes", "sure", "correct", "affirmative",
+                "पुष्टि करें", "पुष्टि करो", "पुष्टि कर", "पुष्टी करा", "पुष्टी कर", "पुष्टी", "हाँ", "भेजो", "भेज दो",
+                "pushti kare", "pushti karo", "pushti kar", "pushti kara", "bhejo", "pathva"
+            ]),
+            (CommandType.CANCEL, [
+                "cancel", "cancel emergency", "abort", "no", "nevermind",
+                "रद्द करें", "रद्द करो", "रद्द कर", "रद्द करा", "रद्द", "नहीं", "मत भेजो", "नको",
+                "radd kare", "radd karo", "radd kar", "radda kara", "radd kara"
+            ]),
+            (CommandType.EMERGENCY, [
+                "emergency", "help me", "sos", "danger",
+                "मदद करो", "मदद कर", "मदद करें", "मदद", "बचाओ", "आपातकाल",
+                "मदत करा", "मदत कर", "मदत", "वाचवा", "धोका", "आणीबाणी",
+                "madad karo", "madad kar", "madat kara", "madat kar", "bachao", "vachva"
+            ]),
+            (CommandType.STOP, [
+                "stop", "stop navigation", "cancel navigation", "end navigation", "halt",
+                "रुको", "रुक जाओ", "नेविगेशन बंद करो", "नेविगेशन रोको", "बंद करो",
+                "थांबा", "थांब", "नेव्हिगेशन थांबवा", "नेव्हिगेशन बंद करा", "बंद करा",
+                "ruko", "thamba"
+            ]),
+            (CommandType.REPEAT, [
+                "repeat", "say again", "what did you say", "repeat that", "pardon",
+                "दोहराओ", "फिर से बोलो", "दोबारा बोलो", "वापस बताओ",
+                "पुन्हा सांगा", "परत बोला", "पुन्हा बोला", "dohrao", "punha sanga", "parat bola"
+            ]),
+            (CommandType.LOCATION, [
+                "where am i", "what is my location", "my location", "current location",
+                "मैं कहाँ हूँ", "मेरी लोकेशन क्या है", "स्थान बताओ", "वर्तमान स्थान",
+                "मी कुठे आहे", "माझे स्थान काय आहे", "माझी लोकेशन काय आहे",
+                "main kahan hun", "meri location kya hai", "mi kuthe aahe", "majhi location kay aahe"
+            ]),
+            (CommandType.SCENE_DESCRIPTION, [
+                "describe surroundings", "describe scene", "what is ahead", "what do you see", "look around",
+                "आसपास का बताओ", "आगे क्या है", "क्या दिख रहा है",
+                "आसपासचे वर्णन करा", "पुढे काय आहे", "काय दिसत आहे",
+                "aaspass ka batao", "aaspasche varnan kara"
+            ])
+        ]
+
+        best_cmd_type = CommandType.UNKNOWN
+        best_cmd_score = 0.0
+        best_cmd_level = "LOW"
+
+        for cmd_type, cands in fuzzy_command_candidates:
+            matched_cand, score, level = STTNormalizer.fuzzy_match_command(clean_text, cands)
+            if score > best_cmd_score:
+                best_cmd_score = score
+                best_cmd_type = cmd_type
+                best_cmd_level = level
+
+        # For critical actions (Emergency, Confirm, Cancel), only accept high confidence (>= 0.84)
+        if best_cmd_type in (CommandType.EMERGENCY, CommandType.CONFIRM, CommandType.CANCEL):
+            if best_cmd_score >= 0.84:
+                return ParsedCommand(
+                    command_type=best_cmd_type,
+                    raw_text=text,
+                    detected_language=detected_lang,
+                    confidence=best_cmd_score,
+                    confidence_level="HIGH"
+                )
+        elif best_cmd_score >= 0.84:
+            return ParsedCommand(
+                command_type=best_cmd_type,
+                raw_text=text,
+                detected_language=detected_lang,
+                confidence=best_cmd_score,
+                confidence_level="HIGH"
+            )
+        elif best_cmd_score >= 0.65:
+            # Medium confidence for safe actions
+            return ParsedCommand(
+                command_type=best_cmd_type,
+                raw_text=text,
+                detected_language=detected_lang,
+                confidence=best_cmd_score,
+                confidence_level="MEDIUM"
+            )
 
         return ParsedCommand(
             command_type=CommandType.UNKNOWN,
             raw_text=text,
-            detected_language=detected_lang
+            detected_language=detected_lang,
+            confidence=best_cmd_score,
+            confidence_level="LOW"
         )
 
     def recognize_and_parse(self, prompt: Optional[str] = None) -> ParsedCommand:

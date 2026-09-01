@@ -10,8 +10,24 @@ yolov8n.pt
 .agents/
 .codex/
 
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Scratch and temporary logs
+scratch/
+*.log
+
 # Editor and operating-system files
 .vscode/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local SQLite databases
+*.db
+*.db-shm
+*.db-wal
+
+

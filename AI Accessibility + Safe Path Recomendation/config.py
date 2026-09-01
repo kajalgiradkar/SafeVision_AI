@@ -1,5 +1,8 @@
 import os
+import logging
 from pathlib import Path
+
+logger = logging.getLogger("safevision.navigation.config")
 
 try:
     from dotenv import load_dotenv
@@ -12,12 +15,12 @@ ENV_FILE = ROOT_DIR / ".env"
 if load_dotenv and ENV_FILE.exists():
     load_dotenv(dotenv_path=ENV_FILE)
 
-GOOGLE_MAPS_DIRECTIONS_API_KEY = os.getenv("GOOGLE_MAPS_DIRECTIONS_API_KEY", "")
+GOOGLE_MAPS_DIRECTIONS_API_KEY = os.getenv("GOOGLE_MAPS_DIRECTIONS_API_KEY", os.getenv("GOOGLE_MAPS_API_KEY", ""))
 if not GOOGLE_MAPS_DIRECTIONS_API_KEY:
-    raise ValueError("GOOGLE_MAPS_DIRECTIONS_API_KEY is not set. Add it to your environment or .env file.")
+    logger.warning("GOOGLE_MAPS_DIRECTIONS_API_KEY is not set. Google Directions queries will use mock / fallback mode.")
 
-GOOGLE_MAPS_GEOCODING_API_KEY = os.getenv("GOOGLE_MAPS_GEOCODING_API_KEY", "")
+GOOGLE_MAPS_GEOCODING_API_KEY = os.getenv("GOOGLE_MAPS_GEOCODING_API_KEY", os.getenv("GOOGLE_MAPS_API_KEY", ""))
 if not GOOGLE_MAPS_GEOCODING_API_KEY:
-    raise ValueError("GOOGLE_MAPS_GEOCODING_API_KEY is not set. Add it to your environment or .env file.")
+    logger.warning("GOOGLE_MAPS_GEOCODING_API_KEY is not set. Reverse geocoding will use OpenStreetMap Nominatim.")
 
-DIRECTIONS_URL = "https://maps.googleapis.com/maps/api/directions/json"
+DIRECTIONS_URL = "https://maps.googleapis.com/maps/api/directions/json"

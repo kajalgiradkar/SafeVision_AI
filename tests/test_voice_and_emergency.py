@@ -246,14 +246,41 @@ class TestFastAPIEmergencyEndpoints(unittest.TestCase):
         self.assertEqual(res_stat.status_code, 200)
         self.assertEqual(res_stat.json()["status"], "confirmation_required")
 
-        # 3. Confirm
-        res_conf = self.client.post("/api/emergency/confirm", json={})
+        # 3. Confirm without contact should fail (400 or 422)
+        res_no_contact = self.client.post("/api/emergency/confirm", json={})
+        self.assertIn(res_no_contact.status_code, [400, 422])
+
+        # 4. Confirm with invalid contact should fail (422)
+        res_bad_contact = self.client.post(
+            "/api/emergency/confirm",
+            json={"contact_name": "Test", "contact_number": "not-a-number"}
+        )
+        self.assertEqual(res_bad_contact.status_code, 422)
+
+        # 5. Confirm with valid contact
+        res_conf = self.client.post(
+            "/api/emergency/confirm",
+            json={
+                "contact_name": "Dr. Sarah",
+                "contact_number": "+91 98765 43210",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "address": "Sitabuldi, Nagpur"
+            }
+        )
         self.assertEqual(res_conf.status_code, 200)
         data_conf = res_conf.json()
         self.assertEqual(data_conf["status"], "activated")
+        self.assertEqual(data_conf["contact_name"], "Dr. Sarah")
+        self.assertEqual(data_conf["contact_number"], "******3210")
         self.assertGreater(len(data_conf["dispatch_log"]), 0)
+        dispatch_entry = data_conf["dispatch_log"][0]
+        self.assertEqual(dispatch_entry["contact_name"], "Dr. Sarah")
+        self.assertEqual(dispatch_entry["contact_number"], "******3210")
+        # Ensure full raw phone number is never exposed in dispatch log or payload
+        self.assertNotIn("+91 98765 43210", str(data_conf["dispatch_log"]))
 
-        # 4. Cancel
+        # 6. Cancel
         res_canc = self.client.post("/api/emergency/cancel", json={"reason": "test_completed"})
         self.assertEqual(res_canc.status_code, 200)
         self.assertEqual(res_canc.json()["status"], "cancelled")

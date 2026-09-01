@@ -10,7 +10,8 @@ class LanguageDetector:
         r"मराठी", r"आहे", r"आहेत", r"करा", r"सांगा", r"कुठे", r"थांबा", r"धोका",
         r"वाचवा", r"रस्ता", r"मार्ग", r"बोला", r"नाही", r"होय", r"हो", r"माझे", r"माझी", r"माझा",
         r"कसे", r"कशी", r"पहा", r"दाखवा", r"चालू", r"कडे", r"घेऊन", r"चला", r"पुन्हा", r"परत", r"पुढे",
-        r"समोर", r"वर्णन", r"आणीबाणी", r"पुष्टी", r"रद्द", r"पाठवा", r"नको", r"मला", r"मी"
+        r"समोर", r"वर्णन", r"आणीबाणी", r"पुष्टी", r"रद्द", r"पाठवा", r"नको", r"मला", r"मी",
+        r"जायचं", r"जायचे", r"चौकला"
     ]
 
     # Hindi specific keywords (Devanagari)
@@ -19,7 +20,7 @@ class LanguageDetector:
         r"बताइए", r"कहाँ", r"कहा", r"किधर", r"रुको", r"रुक", r"खतरा", r"बचाओ", r"रास्ता", r"मार्ग",
         r"नहीं", r"ना", r"हाँ", r"हां", r"मेरा", r"मेरी", r"मेरे", r"मुझे", r"मुझको", r"हम",
         r"देखो", r"दिखाओ", r"दिख", r"शुरू", r"चलो", r"चलें", r"चलिए", r"जाओ", r"दोहराओ", r"दोबारा", r"आसपास",
-        r"आगे", r"सामने", r"आपातकाल", r"पुष्टि", r"रद्द", r"भेजो", r"भेज"
+        r"आगे", r"सामने", r"आपातकाल", r"पुष्टि", r"रद्द", r"भेजो", r"भेज", r"जाना"
     ]
 
     # Phonetic Romanized Hindi patterns
@@ -34,7 +35,7 @@ class LanguageDetector:
         r"\bphir\b", r"\bphirse\b", r"\bwapas\b", r"\bvapas\b", r"\baaspass\b", r"\baaspas\b",
         r"\baage\b", r"\bsamne\b", r"\bdekho\b", r"\bdekh\b", r"\bdikh\b", r"\braha\b",
         r"\brahi\b", r"\brahe\b", r"\bshuru\b", r"\baapatkal\b", r"\baapat\b", r"\bhaan\b",
-        r"\bbolo\b", r"\ble\b"
+        r"\bbolo\b", r"\ble\b", r"\bjana\b"
     ]
 
     # Phonetic Romanized Marathi patterns
@@ -48,7 +49,7 @@ class LanguageDetector:
         r"\bkade\b", r"\bkadhe\b", r"\bgheun\b", r"\bdakhva\b", r"\bdakhav\b", r"\bdakhwa\b",
         r"\bparat\b", r"\bpunha\b", r"\bpudhe\b", r"\bpudhey\b", r"\bsamor\b", r"\baanibani\b",
         r"\banibani\b", r"\bpushti\b", r"\bradda\b", r"\bhoy\b", r"\bnako\b", r"\bpathva\b",
-        r"\bpathwa\b", r"\bmhanalat\b"
+        r"\bpathwa\b", r"\bmhanalat\b", r"\bjaycha\b", r"\bjayche\b"
     ]
 
     # English specific keywords

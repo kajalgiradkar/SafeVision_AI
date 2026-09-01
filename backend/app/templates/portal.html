@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafeVision AI — Cloud Assistant & Accessibility Portal</title>
+  <meta name="description" content="SafeVision AI cloud testing portal for real-time multilingual turn-by-turn navigation, scene understanding, and emergency accessibility.">
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card-bg: #131b2e;
+      --card-border: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-hover: #0284c7;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      line-height: 1.5;
+      padding: 1rem;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 1.5rem;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .brand-icon {
+      font-size: 1.75rem;
+      background: #1e293b;
+      padding: 0.4rem 0.6rem;
+      border-radius: 8px;
+    }
+    h1 { font-size: 1.4rem; font-weight: 700; color: #fff; }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      font-weight: 600;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+    .header-links a {
+      color: var(--primary);
+      text-decoration: none;
+      font-size: 0.9rem;
+      margin-left: 1rem;
+      font-weight: 500;
+    }
+    .header-links a:hover { text-decoration: underline; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.5rem;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 0.75rem;
+    }
+    .card-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 0.25rem;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--primary);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.65rem 1.2rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--primary); color: #0b0f19; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #0b0f19; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: var(--danger-hover); }
+    .btn-secondary { background: #334155; color: #f8fafc; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-mic {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      padding: 0;
+      font-size: 1.3rem;
+    }
+    .btn-mic.listening {
+      background: var(--danger);
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+      70% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+    .chip {
+      background: #1e293b;
+      color: #cbd5e1;
+      padding: 0.3rem 0.65rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      border: 1px solid #334155;
+    }
+    .chip:hover {
+      background: #334155;
+      color: #fff;
+    }
+    .output-box {
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      min-height: 80px;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .step-item {
+      padding: 0.5rem 0.75rem;
+      background: #1e293b;
+      border-left: 3px solid var(--primary);
+      border-radius: 4px;
+      margin-bottom: 0.5rem;
+      font-size: 0.85rem;
+    }
+    .tag {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .tag-safe { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .tag-warn { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .tag-danger { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .accuracy-indicator {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 0.25rem;
+    }
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .modal {
+      background: var(--card-bg);
+      border: 2px solid var(--danger);
+      border-radius: 16px;
+      max-width: 440px;
+      width: 100%;
+      padding: 1.5rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.5);
+    }
+    .modal-countdown {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: var(--danger);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <span class="brand-icon">👁️</span>
+        <div>
+          <h1>SafeVision AI</h1>
+          <p style="font-size: 0.8rem; color: var(--text-muted);">Multilingual Accessibility & Turn-by-Turn Guidance</p>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 1rem;">
+        <div id="liveHealth" class="status-badge">
+          <span class="status-dot"></span>
+          <span id="healthText">Service Online</span>
+        </div>
+        <div class="header-links">
+          <a href="/docs" target="_blank">API Docs</a>
+          <a href="/health" target="_blank">Health</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- HTTPS Guidance Banner for Mobile Browsers -->
+    <div id="httpsNotice" style="display: none; background: rgba(245, 158, 11, 0.15); border: 1px solid var(--warning); border-radius: 10px; padding: 0.85rem 1.25rem; margin-bottom: 1.25rem; font-size: 0.875rem; color: #fbbf24; line-height: 1.4;">
+      <strong>🔒 Mobile Permission Notice:</strong> Modern smartphone browsers require a secure HTTPS connection to access the microphone and satellite GPS. When deployed to Cloud HTTPS (Render / Cloud Run), microphone and continuous GPS are fully enabled. On local HTTP Wi-Fi, you can type commands and test route calculation.
+    </div>
+
+    <div class="grid">
+      <!-- 1. Voice & Assistant Interaction -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🎙️ Multilingual Assistant</span>
+          <select id="langSelect" style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.85rem;">
+            <option value="en-IN">English (India)</option>
+            <option value="hi-IN">हिन्दी (Hindi)</option>
+            <option value="mr-IN">मराठी (Marathi)</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Spoken or Typed Voice Command</label>
+          <div style="display: flex; gap: 0.5rem;">
+            <input type="text" id="cmdInput" placeholder="e.g. Navigate to Nagpur Railway Station">
+            <button id="micBtn" class="btn btn-primary btn-mic" title="Click to Speak" aria-label="Microphone">🎤</button>
+            <button id="sendBtn" class="btn btn-secondary">Send</button>
+          </div>
+        </div>
+
+        <div>
+          <label>Quick Command Chips</label>
+          <div class="chips">
+            <span class="chip" onclick="fillCmd('Where am I?')">Where am I?</span>
+            <span class="chip" onclick="fillCmd('Navigate to Nagpur Railway Station')">Navigate to Station</span>
+            <span class="chip" onclick="fillCmd('Describe surroundings')">Describe surroundings</span>
+            <span class="chip" onclick="fillCmd('Stop navigation')">Stop navigation</span>
+            <span class="chip" onclick="fillCmd('Emergency')">Emergency SOS</span>
+          </div>
+        </div>
+
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <label>Assistant Spoken Response</label>
+            <button id="speakAgainBtn" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="speakResponse()">🔊 Speak</button>
+          </div>
+          <div id="cmdOutput" class="output-box">Assistant ready. Enter a command or click the microphone to speak.</div>
+        </div>
+      </div>
+
+      <!-- 2. Turn-by-Turn Safe Path Navigation -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🧭 Safe Path Navigation</span>
+          <span id="navStatusBadge" class="tag tag-safe">IDLE</span>
+        </div>
+
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
+            <label>Origin Coordinates</label>
+            <div style="display: flex; gap: 0.35rem;">
+              <button class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="fetchDeviceLocation()">📍 GPS Once</button>
+              <button id="liveGpsBtn" class="btn btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="toggleLiveTracking()">🚶 Live GPS: OFF</button>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.35rem;">
+            <input type="number" step="any" id="origLat" value="21.1458">
+            <input type="number" step="any" id="origLng" value="79.0882">
+          </div>
+          <div id="gpsAccuracy" class="accuracy-indicator">Default coordinates: Sitabuldi, Nagpur</div>
+        </div>
+
+        <div>
+          <label>Destination Landmark</label>
+          <input type="text" id="destInput" value="Nagpur Railway Station">
+        </div>
+
+        <div style="display: flex; gap: 0.5rem;">
+          <button id="routeBtn" class="btn btn-primary" style="flex: 1;" onclick="searchRoutes()">Search Safe Routes</button>
+          <button id="stopNavBtn" class="btn btn-secondary" onclick="stopNavigation()">Stop</button>
+        </div>
+
+        <div>
+          <label>Route Steps & Accessibility Rating</label>
+          <div id="routeOutput" class="output-box">No route requested yet.</div>
+        </div>
+      </div>
+
+      <!-- 3. AI Scene Understanding -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">👁️ Scene Understanding (Vision)</span>
+        </div>
+
+        <div>
+          <label>Upload or Capture Frame</label>
+          <input type="file" id="sceneFile" accept="image/*">
+        </div>
+
+        <button id="analyzeSceneBtn" class="btn btn-primary" onclick="analyzeScene()">Analyze Camera Frame</button>
+
+        <div>
+          <label>Detections & Depth Report</label>
+          <div id="sceneOutput" class="output-box">Upload an image frame to analyze detected objects, depth distances, and hazards.</div>
+        </div>
+      </div>
+
+      <!-- 4. Emergency SOS -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title" style="color: var(--danger);">🚨 Emergency SOS (Two-Stage)</span>
+        </div>
+
+        <p style="font-size: 0.85rem; color: var(--text-muted);">
+          Triggers an audible alert and dispatches emergency SMS notification with current coordinates to registered contacts after confirmation.
+        </p>
+
+        <button class="btn btn-danger" onclick="triggerSos()">⚠️ ACTIVATE EMERGENCY SOS</button>
+
+        <div>
+          <label>Emergency Event Status</label>
+          <div id="sosOutput" class="output-box">SOS standby. No active emergency.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SOS Confirmation Modal -->
+  <div id="sosModal" class="modal-backdrop">
+    <div class="modal">
+      <h2 style="color: var(--danger); font-size: 1.3rem;">🚨 Emergency Confirmation Required</h2>
+      <p style="font-size: 0.95rem;">Are you sure you want to dispatch SOS alert to your emergency contact?</p>
+      <div id="modalCountdown" class="modal-countdown">10</div>
+      <div style="display: flex; gap: 0.75rem; justify-content: center;">
+        <button class="btn btn-danger" style="flex: 1;" onclick="confirmSos()">Confirm Dispatch</button>
+        <button class="btn btn-secondary" style="flex: 1;" onclick="cancelSos()">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeSosEventId = null;
+    let countdownInterval = null;
+    let lastSpokenMessage = "";
+
+    function fillCmd(text) {
+      document.getElementById('cmdInput').value = text;
+      executeCommand();
+    }
+
+    // Health Poll
+    async function checkHealth() {
+      try {
+        const res = await fetch('/health');
+        if (res.ok) {
+          document.getElementById('healthText').textContent = 'Service Online';
+        } else {
+          document.getElementById('healthText').textContent = 'Service Degraded';
+        }
+      } catch (e) {
+        document.getElementById('healthText').textContent = 'Connecting...';
+      }
+    }
+    checkHealth();
+    setInterval(checkHealth, 30000);
+
+    // Speech Recognition (Web Speech API)
+    const micBtn = document.getElementById('micBtn');
+    const cmdInput = document.getElementById('cmdInput');
+    let recognition = null;
+
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      recognition = new SpeechRec();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        micBtn.classList.add('listening');
+      };
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        cmdInput.value = transcript;
+        executeCommand();
+      };
+      recognition.onerror = () => {
+        micBtn.classList.remove('listening');
+      };
+      recognition.onend = () => {
+        micBtn.classList.remove('listening');
+      };
+
+      micBtn.addEventListener('click', () => {
+        const lang = document.getElementById('langSelect').value;
+        recognition.lang = lang;
+        try {
+          recognition.start();
+        } catch (e) {
+          recognition.stop();
+        }
+      });
+    } else {
+      micBtn.title = "Web Speech API not supported in this browser. Use typed input.";
+      micBtn.disabled = true;
+      micBtn.style.opacity = "0.5";
+    }
+
+    // Command Execution
+    document.getElementById('sendBtn').addEventListener('click', executeCommand);
+    cmdInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') executeCommand(); });
+
+    async function executeCommand() {
+      const text = cmdInput.value.trim();
+      if (!text) return;
+      const lang = document.getElementById('langSelect').value;
+      const output = document.getElementById('cmdOutput');
+      output.textContent = `Processing: "${text}"...`;
+
+      // Check intent locally or route to endpoint
+      const lower = text.toLowerCase();
+      if (lower.includes('where am i') || lower.includes('kahan') || lower.includes('kuthe')) {
+        const lat = document.getElementById('origLat').value;
+        const lng = document.getElementById('origLng').value;
+        try {
+          const res = await fetch(`/api/v1/location/reverse-geocode?latitude=${lat}&longitude=${lng}`);
+          const data = await res.json();
+          const spoken = `You are near ${data.address || data.formatted_address || 'Sitabuldi, Nagpur'}.`;
+          output.textContent = spoken;
+          speakText(spoken);
+        } catch (err) {
+          output.textContent = "Location: Sitabuldi, Nagpur (21.1458, 79.0882)";
+        }
+        return;
+      }
+
+      if (lower.includes('navigate') || lower.includes('rasta') || lower.includes('chalo') || lower.includes('directions')) {
+        // Extract destination
+        let dest = text.replace(/navigate to|take me to|directions to|ka rasta batao|cha rasta sanga|lekar chalo/gi, '').trim();
+        if (dest) document.getElementById('destInput').value = dest;
+        await searchRoutes();
+        return;
+      }
+
+      if (lower.includes('stop')) {
+        stopNavigation();
+        const spoken = "Navigation stopped.";
+        output.textContent = spoken;
+        speakText(spoken);
+        return;
+      }
+
+      if (lower.includes('emergency') || lower.includes('madad') || lower.includes('sos')) {
+        triggerSos();
+        return;
+      }
+
+      output.textContent = `Command received: "${text}". Use quick chips or enter destination for route guidance.`;
+    }
+
+    // TTS Output
+    function speakText(text) {
+      lastSpokenMessage = text;
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = document.getElementById('langSelect').value;
+        window.speechSynthesis.speak(utterance);
+      }
+    }
+
+    function speakResponse() {
+      if (lastSpokenMessage) speakText(lastSpokenMessage);
+    }
+
+    // Audio Priming for Mobile Browsers (iOS Safari / Android Chrome)
+    let audioPrimed = false;
+    function primeAudio() {
+      if (!audioPrimed && 'speechSynthesis' in window) {
+        try {
+          const u = new SpeechSynthesisUtterance('');
+          window.speechSynthesis.speak(u);
+          audioPrimed = true;
+        } catch (e) {}
+      }
+    }
+    document.addEventListener('click', primeAudio, { once: true });
+    document.addEventListener('touchstart', primeAudio, { once: true });
+
+    // Display HTTPS guidance if running over unencrypted HTTP on mobile/LAN
+    if (!window.isSecureContext && location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      const notice = document.getElementById('httpsNotice');
+      if (notice) notice.style.display = 'block';
+    }
+
+    // Session ID for multi-tenant isolation
+    const clientSessionId = "portal_" + Math.random().toString(36).substring(2, 9);
+    let watchId = null;
+
+    // Device GPS (Single Shot)
+    function fetchDeviceLocation() {
+      const acc = document.getElementById('gpsAccuracy');
+      if (!navigator.geolocation) {
+        acc.textContent = "Geolocation is not supported by your browser.";
+        return;
+      }
+      acc.textContent = "Acquiring hardware GPS coordinates...";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          document.getElementById('origLat').value = pos.coords.latitude.toFixed(5);
+          document.getElementById('origLng').value = pos.coords.longitude.toFixed(5);
+          acc.textContent = `Physical GPS active (accuracy: ±${Math.round(pos.coords.accuracy)}m)`;
+          acc.style.color = "var(--success)";
+        },
+        (err) => {
+          acc.textContent = `GPS unavailable (${err.message}). Using fallback coordinates.`;
+          acc.style.color = "var(--warning)";
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    // Continuous Live Walking GPS (watchPosition)
+    function toggleLiveTracking() {
+      const btn = document.getElementById('liveGpsBtn');
+      const acc = document.getElementById('gpsAccuracy');
+
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        btn.textContent = "🚶 Live GPS: OFF";
+        btn.classList.remove('btn-danger');
+        btn.classList.add('btn-secondary');
+        acc.textContent = "Continuous tracking paused.";
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        acc.textContent = "Geolocation is not supported by this device.";
+        return;
+      }
+
+      btn.textContent = "🛑 Stop Live GPS";
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn-danger');
+      acc.textContent = "Connecting to satellite GPS...";
+
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const accuracy = Math.round(pos.coords.accuracy);
+          document.getElementById('origLat').value = lat.toFixed(5);
+          document.getElementById('origLng').value = lng.toFixed(5);
+          acc.textContent = `Live GPS active (accuracy: ±${accuracy}m)`;
+          acc.style.color = "var(--success)";
+
+          // If navigation is active, send live position update to backend
+          const badge = document.getElementById('navStatusBadge');
+          if (badge.textContent === "NAVIGATING") {
+            try {
+              const res = await fetch('/api/v1/navigation/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  latitude: lat,
+                  longitude: lng,
+                  session_id: clientSessionId
+                })
+              });
+              if (res.ok) {
+                const upd = await res.json();
+                if (upd.should_announce && upd.announcement_text) {
+                  speakText(upd.announcement_text);
+                  document.getElementById('cmdOutput').textContent = upd.announcement_text;
+                }
+                if (upd.is_arrived) {
+                  badge.textContent = "ARRIVED";
+                  badge.className = "tag tag-safe";
+                  speakText("You have arrived at your destination.");
+                }
+              }
+            } catch (err) {
+              console.debug("Navigation live update skipped: ", err);
+            }
+          }
+        },
+        (err) => {
+          acc.textContent = `GPS error: ${err.message}.`;
+          acc.style.color = "var(--warning)";
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
+      );
+    }
+
+    // Search Routes with Loading State
+    async function searchRoutes() {
+      const lat = parseFloat(document.getElementById('origLat').value);
+      const lng = parseFloat(document.getElementById('origLng').value);
+      const dest = document.getElementById('destInput').value.trim();
+      const output = document.getElementById('routeOutput');
+      const badge = document.getElementById('navStatusBadge');
+      const routeBtn = document.getElementById('routeBtn');
+
+      if (!dest) {
+        output.textContent = "Please enter a destination landmark.";
+        return;
+      }
+
+      output.textContent = `Computing safest walking path to ${dest}...`;
+      badge.textContent = "SEARCHING";
+      badge.className = "tag tag-warn";
+      routeBtn.disabled = true;
+      routeBtn.textContent = "Calculating...";
+
+      try {
+        const res = await fetch('/api/v1/navigation/routes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            origin: { latitude: lat, longitude: lng },
+            destination: dest,
+            mode: 'walking',
+            language: document.getElementById('langSelect').value
+          })
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          output.textContent = `Could not find routes: ${err.detail || 'Service error'}`;
+          badge.textContent = "ERROR";
+          badge.className = "tag tag-danger";
+          return;
+        }
+
+        const data = await res.json();
+        const best = data.routes[data.recommended_route_index || 0];
+        badge.textContent = "NAVIGATING";
+        badge.className = "tag tag-safe";
+
+        let html = `<strong>Destination:</strong> ${data.destination_address || dest}<br>`;
+        html += `<strong>Distance:</strong> ${best.distance} (${best.duration})<br>`;
+        html += `<strong>Accessibility:</strong> <span class="tag tag-safe">Score: ${best.accessibility_score || 75}/100</span><br><br>`;
+        html += `<strong>Turn-by-Turn Guidance:</strong><br>`;
+
+        best.steps.forEach((step, idx) => {
+          html += `<div class="step-item">Step ${idx + 1}: ${step.instruction} <span style="color: var(--text-muted)">(${step.distance_meters}m)</span></div>`;
+        });
+
+        output.innerHTML = html;
+
+        // Auto-start session on backend
+        try {
+          await fetch('/api/v1/navigation/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              route_id: best.route_id,
+              destination_address: data.destination_address || dest,
+              session_id: clientSessionId
+            })
+          });
+        } catch (e) {}
+
+        const spokenFirst = `${dest}. ${best.distance}. ${best.steps[0] ? best.steps[0].instruction : ''}`;
+        speakText(spokenFirst);
+        document.getElementById('cmdOutput').textContent = spokenFirst;
+
+      } catch (err) {
+        output.textContent = `Network error searching routes: ${err.message}`;
+        badge.textContent = "FAILED";
+        badge.className = "tag tag-danger";
+      } finally {
+        routeBtn.disabled = false;
+        routeBtn.textContent = "Search Safe Routes";
+      }
+    }
+
+    async function stopNavigation() {
+      document.getElementById('navStatusBadge').textContent = "IDLE";
+      document.getElementById('navStatusBadge').className = "tag tag-safe";
+      document.getElementById('routeOutput').textContent = "Navigation ended.";
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        const btn = document.getElementById('liveGpsBtn');
+        if (btn) {
+          btn.textContent = "🚶 Live GPS: OFF";
+          btn.classList.remove('btn-danger');
+          btn.classList.add('btn-secondary');
+        }
+      }
+      try {
+        await fetch(`/api/v1/navigation/stop?session_id=${clientSessionId}`, { method: 'POST' });
+      } catch (e) {}
+    }
+
+    // Vision / Scene Analysis
+    async function analyzeScene() {
+      const fileInput = document.getElementById('sceneFile');
+      const output = document.getElementById('sceneOutput');
+      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+
+      if (!fileInput.files || fileInput.files.length === 0) {
+        output.textContent = "Please select or take an image photo first.";
+        return;
+      }
+
+      output.textContent = "Uploading image and running YOLOv8 + MiDaS depth models...";
+      if (analyzeBtn) {
+        analyzeBtn.disabled = true;
+        analyzeBtn.textContent = "Analyzing Scene...";
+      }
+
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      try {
+        const res = await fetch('/api/v1/scene/analyze', {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          output.textContent = `Analysis error: ${err.detail || 'Failed to process image'}`;
+          return;
+        }
+
+        const data = await res.json();
+        let html = `<strong>Scene Caption:</strong> ${data.caption || 'Obstacle analysis completed.'}<br>`;
+        html += `<strong>Hazards Detected:</strong> ${data.hazards && data.hazards.length ? data.hazards.join(', ') : 'None'}<br><br>`;
+        html += `<strong>Detected Objects:</strong><br>`;
+
+        if (data.objects && data.objects.length) {
+          data.objects.forEach(obj => {
+            html += `<div class="step-item">• ${obj.name} — Position: ${obj.direction || 'ahead'}, Distance: ${obj.distance || 'unknown'} (confidence: ${Math.round((obj.confidence || 0.8) * 100)}%)</div>`;
+          });
+        } else {
+          html += `<div>No prominent obstacles detected. Path clear.</div>`;
+        }
+
+        output.innerHTML = html;
+        const spoken = data.caption || 'Path clear.';
+        speakText(spoken);
+      } catch (err) {
+        output.textContent = `Error connecting to scene service: ${err.message}`;
+      } finally {
+        if (analyzeBtn) {
+          analyzeBtn.disabled = false;
+          analyzeBtn.textContent = "Analyze Camera Frame";
+        }
+      }
+    }
+
+    // Emergency SOS
+    async function triggerSos() {
+      const output = document.getElementById('sosOutput');
+      output.textContent = "Initiating emergency SOS event...";
+
+      try {
+        const res = await fetch('/api/v1/emergency/activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source: 'web_portal', require_confirmation: true })
+        });
+
+        const data = await res.json();
+        activeSosEventId = data.event_id;
+
+        // Show confirmation modal
+        document.getElementById('sosModal').style.display = 'flex';
+        let countdown = 10;
+        document.getElementById('modalCountdown').textContent = countdown;
+
+        speakText("Emergency SOS alert initiated. Confirm within 10 seconds.");
+
+        clearInterval(countdownInterval);
+        countdownInterval = setInterval(() => {
+          countdown--;
+          document.getElementById('modalCountdown').textContent = countdown;
+          if (countdown <= 0) {
+            clearInterval(countdownInterval);
+            confirmSos();
+          }
+        }, 1000);
+
+      } catch (err) {
+        output.textContent = `SOS initiation error: ${err.message}`;
+      }
+    }
+
+    async function confirmSos() {
+      clearInterval(countdownInterval);
+      document.getElementById('sosModal').style.display = 'none';
+      const output = document.getElementById('sosOutput');
+      output.textContent = "Confirming emergency dispatch...";
+
+      try {
+        const res = await fetch('/api/v1/emergency/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_id: activeSosEventId })
+        });
+
+        const data = await res.json();
+        output.innerHTML = `<span style="color: var(--danger); font-weight: 700;">🚨 EMERGENCY ALERT DISPATCHED</span><br>Contact: ${data.contact_name || 'Emergency Contact'}<br>Status: ${data.status}`;
+        speakText("Emergency alert confirmed. Help has been requested.");
+      } catch (err) {
+        output.textContent = `Confirmation error: ${err.message}`;
+      }
+    }
+
+    async function cancelSos() {
+      clearInterval(countdownInterval);
+      document.getElementById('sosModal').style.display = 'none';
+      const output = document.getElementById('sosOutput');
+      output.textContent = "Cancelling SOS...";
+
+      try {
+        await fetch('/api/v1/emergency/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ event_id: activeSosEventId, reason: "Cancelled by user" })
+        });
+        output.textContent = "SOS cancelled. Standing by.";
+        speakText("Emergency alert cancelled.");
+      } catch (err) {
+        output.textContent = "SOS cancelled locally.";
+      }
+    }
+  </script>
+</body>
+</html>

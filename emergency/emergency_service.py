@@ -12,7 +12,7 @@ for p in (str(ROOT), str(NAV_DIR)):
         sys.path.insert(0, p)
 
 from emergency.emergency_event import EmergencyEvent, EmergencyStatus, EmergencyLocation
-from emergency.emergency_contact import EmergencyContact
+from emergency.emergency_contact import EmergencyContact, redact_phone_number
 from location.location_service import LocationService
 
 
@@ -113,15 +113,55 @@ class EmergencyService:
         self._current_event = event
         return event
 
-    def confirm(self) -> EmergencyEvent:
-        """Confirm a pending emergency activation and dispatch alerts."""
+    def confirm(
+        self,
+        latitude: Optional[float] = None,
+        longitude: Optional[float] = None,
+        address: Optional[str] = None,
+        contact_name: Optional[str] = None,
+        contact_number: Optional[str] = None,
+        user_name: Optional[str] = None,
+        user_id: Optional[str] = None,
+        event_id: Optional[str] = None
+    ) -> EmergencyEvent:
+        """Confirm a pending emergency activation and dispatch alerts to the chosen contact."""
         if self._current_event is None:
-            # If no pending event, create a newly activated one
-            return self.activate(source="voice", require_confirmation=False)
+            # If no pending event, create one
+            self._current_event = self.activate(source="voice", require_confirmation=True)
 
         self._current_event.status = EmergencyStatus.ACTIVATED
         self._current_event.timestamp = datetime.now(timezone.utc).isoformat()
-        self._dispatch_mock_alert(self._current_event)
+        if user_name:
+            self._current_event.user_name = user_name
+        if user_id:
+            self._current_event.user_id = user_id
+
+        # Update location with client telemetry if provided
+        if latitude is not None and longitude is not None:
+            addr = address or (self._current_event.location.address if self._current_event.location else None)
+            self._current_event.location = EmergencyLocation(
+                latitude=float(latitude),
+                longitude=float(longitude),
+                address=addr,
+                is_available=True,
+                provider="CLIENT_GPS",
+                is_demo=False,
+                status="success"
+            )
+        elif address is not None and self._current_event.location:
+            self._current_event.location.address = address
+
+        # Associate selected contact with event (with safe redacted phone number)
+        target_contacts = []
+        if contact_number:
+            c_name = contact_name or "Emergency Contact"
+            self._current_event.contact_name = c_name
+            self._current_event.contact_number = redact_phone_number(contact_number)
+            target_contacts.append(EmergencyContact(name=c_name, phone=contact_number, is_primary=True))
+        else:
+            target_contacts = self.contacts
+
+        self._dispatch_mock_alert(self._current_event, target_contacts=target_contacts)
         return self._current_event
 
     def cancel(self, reason: str = "user_cancelled") -> EmergencyEvent:
@@ -138,7 +178,7 @@ class EmergencyService:
         self._current_event.cancellation_reason = reason
         return self._current_event
 
-    def _dispatch_mock_alert(self, event: EmergencyEvent):
+    def _dispatch_mock_alert(self, event: EmergencyEvent, target_contacts: Optional[List[EmergencyContact]] = None):
         """Simulate safe mock SOS dispatch without making real phone calls/SMS."""
         if event.location and event.location.is_available:
             if event.location.is_demo or event.location.provider == "MOCK_GPS":
@@ -150,22 +190,27 @@ class EmergencyService:
         else:
             loc_str = "Location Unavailable"
 
-        for contact in self.contacts:
+        contacts_to_notify = target_contacts if target_contacts is not None else self.contacts
+        for contact in contacts_to_notify:
+            masked_number = redact_phone_number(contact.phone)
             dispatch_entry = {
+                "channel": "emergency_contact",
                 "contact_name": contact.name,
-                "contact_phone": contact.phone,
+                "contact_number": masked_number,
                 "dispatch_time": datetime.now(timezone.utc).isoformat(),
                 "mode": "MOCK_ALERT",
+                "status": "queued",
                 "message_payload": {
                     "alert": "EMERGENCY SOS: User has activated SafeVision AI emergency alert.",
                     "location": loc_str,
                     "event_id": event.event_id,
-                    "reason": event.reason
+                    "reason": event.reason,
+                    "recipient": contact.name
                 },
                 "delivered": True
             }
             event.dispatch_log.append(dispatch_entry)
-            print(f"[EmergencyService - MOCK SOS] Alert dispatched to {contact.name} ({contact.phone}): {loc_str}")
+            print(f"[EmergencyService - MOCK SOS] Alert dispatched to {contact.name} ({masked_number}): {loc_str}")
 
     def get_status(self) -> EmergencyEvent:
         """Return the current emergency status or an idle event."""
