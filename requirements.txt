@@ -26,6 +26,7 @@ comtypes>=1.2.0; sys_platform == "win32"
 # Computer Vision & Scene Understanding
 opencv-python>=4.8.0
 Pillow>=9.5.0
+pytesseract>=0.3.10
 ultralytics>=8.0.0
 torch>=2.0.0
 torchvision>=0.15.0

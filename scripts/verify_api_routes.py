@@ -42,6 +42,9 @@ endpoints_to_test = [
     ("POST", "/api/v1/emergency/confirm"),
     ("POST", "/api/v1/emergency/cancel"),
     ("GET", "/api/v1/emergency/status"),
+    ("POST", "/api/v1/currency/recognize"),
+    ("POST", "/api/v1/text/read"),
+    ("POST", "/api/v1/text/read-numbers"),
     ("GET", "/api/v1/openapi.json"),
     ("GET", "/"),
 ]

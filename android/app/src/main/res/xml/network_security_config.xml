@@ -8,13 +8,11 @@
         </trust-anchors>
     </base-config>
 
-    <!-- Specific domain configurations for development and physical device LAN testing -->
+    <!-- Specific domain configurations for development and emulator LAN testing -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">127.0.0.1</domain>
         <domain includeSubdomains="true">10.0.2.2</domain>
-        <domain includeSubdomains="true">10.114.112.181</domain>
-        <domain includeSubdomains="true">10.101.83.181</domain>
     </domain-config>
 
     <!-- Debug overrides to trust system & user certificates and allow cleartext -->

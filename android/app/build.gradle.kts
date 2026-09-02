@@ -18,7 +18,8 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "DEBUG_API_BASE_URL", "\"http://10.114.112.181:8000/api/v1/\"")
+            val debugUrl = (project.findProperty("SAFEVISION_DEBUG_BASE_URL") as? String) ?: "http://10.0.2.2:8000/api/v1/"
+            buildConfigField("String", "DEBUG_API_BASE_URL", "\"$debugUrl\"")
             buildConfigField("String", "RELEASE_API_BASE_URL", "\"https://api.safevision.ai/api/v1/\"")
         }
         release {

@@ -310,6 +310,8 @@
             <span class="chip" onclick="fillCmd('Where am I?')">Where am I?</span>
             <span class="chip" onclick="fillCmd('Navigate to Nagpur Railway Station')">Navigate to Station</span>
             <span class="chip" onclick="fillCmd('Describe surroundings')">Describe surroundings</span>
+            <span class="chip" onclick="fillCmd('Recognize currency')">Recognize Currency</span>
+            <span class="chip" onclick="fillCmd('Read text')">Read Text</span>
             <span class="chip" onclick="fillCmd('Stop navigation')">Stop navigation</span>
             <span class="chip" onclick="fillCmd('Emergency')">Emergency SOS</span>
           </div>
@@ -381,7 +383,64 @@
         </div>
       </div>
 
-      <!-- 4. Emergency SOS -->
+      <!-- 4. Currency & Coin Recognition -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">💵 Currency & Coin Recognition</span>
+          <span id="currencyBadge" class="tag tag-safe">INR ENGINE</span>
+        </div>
+
+        <p style="font-size: 0.85rem; color: var(--text-muted);">
+          Recognizes Indian Rupee notes (₹10 to ₹500) and coins (₹1 to ₹20) using chromatic profiles, geometry, and OCR security tokens.
+        </p>
+
+        <div>
+          <label>Capture or Upload Currency Photo</label>
+          <input type="file" id="currencyFile" accept="image/*" capture="environment">
+        </div>
+
+        <div style="display: flex; gap: 0.5rem;">
+          <button id="recognizeCurrencyBtn" class="btn btn-primary" style="flex: 1; background: #d97706;" onclick="recognizeCurrency()">💵 Identify Currency</button>
+          <button id="speakCurrencyBtn" class="btn btn-secondary" onclick="speakCurrencyResult()">🔊</button>
+        </div>
+
+        <div>
+          <label>Recognition Result & Confidence</label>
+          <div id="currencyOutput" class="output-box">Take a photo of an Indian banknote or coin to identify denomination.</div>
+        </div>
+      </div>
+
+      <!-- 5. Text & Number Reader (OCR) -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📖 Text & Number Reader (OCR)</span>
+          <select id="ocrModeSelect" style="width: auto; padding: 0.25rem 0.5rem; font-size: 0.8rem;">
+            <option value="full_text">Full Text</option>
+            <option value="numbers_only">Numbers & Prices Only</option>
+          </select>
+        </div>
+
+        <p style="font-size: 0.85rem; color: var(--text-muted);">
+          Reads printed signs, labels, price tags, and phone numbers aloud with reading-order sorting and Devanagari numerals support.
+        </p>
+
+        <div>
+          <label>Capture or Upload Document / Sign</label>
+          <input type="file" id="ocrFile" accept="image/*" capture="environment">
+        </div>
+
+        <div style="display: flex; gap: 0.5rem;">
+          <button id="readTextBtn" class="btn btn-primary" style="flex: 1; background: #0284c7;" onclick="readTextOCR()">📖 Read Aloud</button>
+          <button id="speakOcrBtn" class="btn btn-secondary" onclick="speakOcrResult()">🔊</button>
+        </div>
+
+        <div>
+          <label>Extracted Text & Classified Numbers</label>
+          <div id="ocrOutput" class="output-box">Take a photo of any text, label, or price tag to read aloud.</div>
+        </div>
+      </div>
+
+      <!-- 6. Emergency SOS -->
       <div class="card">
         <div class="card-header">
           <span class="card-title" style="color: var(--danger);">🚨 Emergency SOS (Two-Stage)</span>
@@ -520,6 +579,20 @@
       if (lower.includes('stop')) {
         stopNavigation();
         const spoken = "Navigation stopped.";
+        output.textContent = spoken;
+        speakText(spoken);
+        return;
+      }
+
+      if (lower.includes('currency') || lower.includes('note') || lower.includes('paisa') || lower.includes('paise') || lower.includes('chalan')) {
+        const spoken = "Currency recognition ready. Point camera at the note or coin and click Identify Currency.";
+        output.textContent = spoken;
+        speakText(spoken);
+        return;
+      }
+
+      if (lower.includes('read text') || lower.includes('read number') || lower.includes('text reader') || lower.includes('padho') || lower.includes('vacha') || lower.includes('ocr')) {
+        const spoken = "Text reader ready. Point camera at the text and click Read Aloud.";
         output.textContent = spoken;
         speakText(spoken);
         return;
@@ -826,6 +899,150 @@
           analyzeBtn.textContent = "Analyze Camera Frame";
         }
       }
+    }
+
+    // Currency Recognition
+    let lastCurrencySpeech = "";
+    async function recognizeCurrency() {
+      const fileInput = document.getElementById('currencyFile');
+      const output = document.getElementById('currencyOutput');
+      const btn = document.getElementById('recognizeCurrencyBtn');
+      const badge = document.getElementById('currencyBadge');
+      const lang = document.getElementById('langSelect').value;
+
+      if (!fileInput.files || fileInput.files.length === 0) {
+        output.textContent = "Please select or capture a currency photo first.";
+        return;
+      }
+
+      output.textContent = "Analyzing currency color distribution, geometry, and tokens...";
+      btn.disabled = true;
+      btn.textContent = "Scanning...";
+
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      try {
+        const res = await fetch(`/api/v1/currency/recognize?lang=${lang}`, {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          output.textContent = `Recognition error: ${err.detail || 'Service error'}`;
+          badge.textContent = "ERROR";
+          badge.className = "tag tag-danger";
+          return;
+        }
+
+        const data = await res.json();
+        lastCurrencySpeech = data.spoken_text;
+
+        let html = "";
+        if (data.recognized) {
+          badge.textContent = `${Math.round(data.confidence * 100)}% CONFIDENT`;
+          badge.className = "tag tag-safe";
+          html += `<strong style="color: #34d399; font-size: 1.1rem;">✅ ${data.denomination}</strong><br>`;
+          html += `<strong>Spoken Announcement:</strong> ${data.spoken_text}<br>`;
+          if (data.color_detected) html += `<strong>Color Signature:</strong> ${data.color_detected}<br>`;
+          if (data.ocr_tokens && data.ocr_tokens.length) {
+            html += `<strong>Detected Tokens:</strong> ${data.ocr_tokens.join(', ')}<br>`;
+          }
+        } else {
+          badge.textContent = "UNCERTAIN";
+          badge.className = "tag tag-warn";
+          html += `<strong style="color: #fbbf24;">⚠️ Unable to Confidently Identify Currency</strong><br>`;
+          html += `<em>${data.guidance || 'Try adjusting angle or lighting.'}</em><br>`;
+          html += `<span style="font-size: 0.8rem; color: var(--text-muted);">Confidence was ${Math.round(data.confidence * 100)}% (below safe 60% threshold).</span>`;
+        }
+
+        output.innerHTML = html;
+        speakText(data.spoken_text);
+
+      } catch (err) {
+        output.textContent = `Network error connecting to currency service: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "💵 Identify Currency";
+      }
+    }
+
+    function speakCurrencyResult() {
+      if (lastCurrencySpeech) speakText(lastCurrencySpeech);
+    }
+
+    // Text & Number Reader (OCR)
+    let lastOcrSpeech = "";
+    async function readTextOCR() {
+      const fileInput = document.getElementById('ocrFile');
+      const output = document.getElementById('ocrOutput');
+      const btn = document.getElementById('readTextBtn');
+      const mode = document.getElementById('ocrModeSelect').value;
+      const lang = document.getElementById('langSelect').value;
+
+      if (!fileInput.files || fileInput.files.length === 0) {
+        output.textContent = "Please select or capture a photo with text first.";
+        return;
+      }
+
+      output.textContent = "Processing image and reading text...";
+      btn.disabled = true;
+      btn.textContent = "Reading...";
+
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+
+      try {
+        const endpoint = mode === 'numbers_only'
+          ? `/api/v1/text/read-numbers?lang=${lang}`
+          : `/api/v1/text/read?mode=${mode}&lang=${lang}`;
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          body: formData
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          output.textContent = `Reading error: ${err.detail || 'Service error'}`;
+          return;
+        }
+
+        const data = await res.json();
+        lastOcrSpeech = data.spoken_text;
+
+        let html = "";
+        if (data.has_text || data.has_numbers) {
+          html += `<strong>Spoken Announcement:</strong><br><div class="step-item" style="font-size: 0.95rem; color: #fff;">${data.spoken_text}</div>`;
+          if (data.numbers && data.numbers.length) {
+            html += `<strong>Extracted Numbers:</strong><br>`;
+            data.numbers.forEach(num => {
+              const catColor = num.category === 'PRICE' ? 'tag-safe' : 'tag-warn';
+              html += `<div style="margin: 0.25rem 0;"><span class="tag ${catColor}">${num.category}</span> <strong>${num.raw}</strong> → <em>${num.spoken_text}</em></div>`;
+            });
+          }
+          if (data.text && mode !== 'numbers_only') {
+            html += `<br><strong>Full Raw Text:</strong><br><pre style="white-space: pre-wrap; font-size: 0.85rem; color: var(--text-muted);">${data.text}</pre>`;
+          }
+        } else {
+          html += `<div style="color: var(--text-muted);">${data.spoken_text || 'No readable text detected.'}</div>`;
+          if (data.guidance) html += `<br><em>${data.guidance}</em>`;
+        }
+
+        output.innerHTML = html;
+        speakText(data.spoken_text);
+
+      } catch (err) {
+        output.textContent = `Network error connecting to text reader service: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "📖 Read Aloud";
+      }
+    }
+
+    function speakOcrResult() {
+      if (lastOcrSpeech) speakText(lastOcrSpeech);
     }
 
     // Emergency SOS

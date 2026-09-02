@@ -87,7 +87,28 @@ def run_validation():
         r = client.post("/api/v1/emergency/cancel", json={"event_id": event_id, "reason": "Validation test complete"})
         check("POST /api/v1/emergency/cancel", r.status_code == 200 and r.json().get("status") == "cancelled", f"Status={r.json().get('status')}")
 
-    # 13. CORS headers
+    # 13. Currency recognition endpoint
+    import io
+    from PIL import Image
+    import numpy as np
+
+    img_raw = np.full((150, 300, 3), (120, 120, 120), dtype=np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(img_raw).save(buf, format="JPEG")
+    test_img_bytes = buf.getvalue()
+
+    r = client.post("/api/v1/currency/recognize?lang=en", files={"file": ("curr.jpg", test_img_bytes, "image/jpeg")})
+    check("POST /api/v1/currency/recognize", r.status_code == 200 and "denomination" in r.json(), f"Denom={r.json().get('denomination')}, conf={r.json().get('confidence')}")
+
+    # 14. Text reader endpoint
+    r = client.post("/api/v1/text/read?mode=full_text&lang=en", files={"file": ("text.jpg", test_img_bytes, "image/jpeg")})
+    check("POST /api/v1/text/read", r.status_code == 200 and "text" in r.json(), f"Has text={r.json().get('has_text')}")
+
+    # 15. Number reader endpoint
+    r = client.post("/api/v1/text/read-numbers?lang=en", files={"file": ("nums.jpg", test_img_bytes, "image/jpeg")})
+    check("POST /api/v1/text/read-numbers", r.status_code == 200 and "numbers" in r.json(), f"Total numbers={r.json().get('total_count')}")
+
+    # 16. CORS headers
     r = client.options(
         "/api/v1/health",
         headers={

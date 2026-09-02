@@ -56,6 +56,16 @@ async def check_readiness() -> ReadyResponse:
         "message": "Emergency SOS dispatch pipeline active"
     }
 
+    dependencies["currency_recognition"] = {
+        "status": "ok",
+        "message": "Indian Rupee banknote & coin recognition engine active"
+    }
+
+    dependencies["text_reader"] = {
+        "status": "ok",
+        "message": "OCR text extraction and number categorizer active"
+    }
+
     return ReadyResponse(
         status="ready" if is_ready else "not_ready",
         service=settings.PROJECT_NAME,

@@ -9,7 +9,7 @@ object AppConfig {
     private const val TAG = "SafeVision_Config"
 
     const val DEFAULT_EMULATOR_URL = "http://10.0.2.2:8000/api/v1/"
-    const val DEFAULT_PHYSICAL_DEVICE_URL = "http://10.114.112.181:8000/api/v1/"
+    const val DEFAULT_PHYSICAL_DEVICE_URL = "http://10.0.2.2:8000/api/v1/"
     const val DEFAULT_PRODUCTION_URL = "https://api.safevision.ai/api/v1/"
 
     /**
