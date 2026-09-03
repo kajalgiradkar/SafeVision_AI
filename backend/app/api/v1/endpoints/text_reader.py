@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, Query
 from starlette.concurrency import run_in_threadpool
 from backend.app.schemas.text_reader import TextReaderResponse, NumberReaderResponse
 from backend.app.services.text_reader_service import TextReaderService
+from backend.app.services.scene_service import decode_image_with_exif
 
 router = APIRouter()
 
@@ -38,8 +39,7 @@ async def read_text(
         if not contents:
             raise HTTPException(status_code=400, detail="Empty image file received.")
 
-        nparr = np.frombuffer(contents, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        frame = decode_image_with_exif(contents)
 
         if frame is None or frame.size == 0:
             raise HTTPException(status_code=400, detail="Could not decode image. Corrupted or unsupported image format.")
@@ -75,8 +75,7 @@ async def read_numbers(
         if not contents:
             raise HTTPException(status_code=400, detail="Empty image file received.")
 
-        nparr = np.frombuffer(contents, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        frame = decode_image_with_exif(contents)
 
         if frame is None or frame.size == 0:
             raise HTTPException(status_code=400, detail="Could not decode image. Corrupted or unsupported image format.")

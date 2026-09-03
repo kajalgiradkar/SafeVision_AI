@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, UploadFile, HTTPException, Depends, Query
 from starlette.concurrency import run_in_threadpool
 from backend.app.schemas.currency import CurrencyRecognitionResponse
 from backend.app.services.currency_service import CurrencyService
+from backend.app.services.scene_service import decode_image_with_exif
 
 router = APIRouter()
 
@@ -37,8 +38,7 @@ async def recognize_currency(
         if not contents:
             raise HTTPException(status_code=400, detail="Empty image file received.")
 
-        nparr = np.frombuffer(contents, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        frame = decode_image_with_exif(contents)
 
         if frame is None or frame.size == 0:
             raise HTTPException(status_code=400, detail="Could not decode image. Corrupted or unsupported image format.")

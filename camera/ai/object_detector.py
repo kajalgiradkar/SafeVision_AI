@@ -14,7 +14,28 @@ except Exception:
             sys.path.insert(0, str(project_root))
         from camera.navigation.direction import DirectionDetector
 
-model = YOLO("yolov8n.pt")
+def _resolve_model_path() -> str:
+    """Find yolov8n.pt in application root, current working directory, or container /app."""
+    candidates = [
+        Path(__file__).resolve().parents[2] / "yolov8n.pt",
+        Path("/app") / "yolov8n.pt",
+        Path.cwd() / "yolov8n.pt",
+        Path(__file__).resolve().parents[1] / "yolov8n.pt"
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return "yolov8n.pt"
+
+_model = None
+
+def get_yolo_model():
+    global _model
+    if _model is None:
+        model_path = _resolve_model_path()
+        _model = YOLO(model_path)
+    return _model
+
 direction_detector = DirectionDetector()
 
 
@@ -24,6 +45,7 @@ def detect(frame):
     Returns (annotated_frame, detected_list). Each detected entry is a dict:
     {"name": str, "direction": str, "center_x": float, "frame_width": int}
     """
+    model = get_yolo_model()
     results = model(frame)
     annotated = results[0].plot()
 

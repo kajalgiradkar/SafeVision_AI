@@ -365,21 +365,49 @@
       </div>
 
       <!-- 3. AI Scene Understanding -->
-      <div class="card">
+      <div class="card" id="sceneCard">
         <div class="card-header">
           <span class="card-title">👁️ Scene Understanding (Vision)</span>
+          <span class="tag tag-safe" id="sceneCameraStatus">LIVE VISION</span>
         </div>
 
-        <div>
-          <label>Upload or Capture Frame</label>
-          <input type="file" id="sceneFile" accept="image/*">
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">
+          Real-time obstacle detection, proximity assessment, and directional navigation alerts using YOLOv8 and spatial depth fusion.
+        </p>
+
+        <!-- Live Camera Viewfinder (Primary Mobile & Desktop UX) -->
+        <div id="sceneCameraArea" style="position: relative; border-radius: 8px; overflow: hidden; background: #0f172a; margin-bottom: 0.75rem; text-align: center; border: 1px solid var(--border);">
+          <video id="sceneVideo" autoplay playsinline muted style="display: none; width: 100%; max-height: 260px; object-fit: cover; border-radius: 8px;"></video>
+          <img id="sceneCapturedImg" style="display: none; width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px;" alt="Captured Frame Preview">
+          <div id="sceneCameraPlaceholder" style="padding: 2.2rem 1rem; color: var(--text-muted);">
+            <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">📷</div>
+            <div>Camera inactive. Tap <strong>Open Camera</strong> to start live viewfinder.</div>
+          </div>
         </div>
 
-        <button id="analyzeSceneBtn" class="btn btn-primary" onclick="analyzeScene()">Analyze Camera Frame</button>
+        <canvas id="sceneCanvas" style="display: none;"></canvas>
+
+        <!-- Camera Control Bar -->
+        <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap;">
+          <button id="sceneOpenCamBtn" class="btn btn-primary" style="flex: 1; min-width: 140px;" onclick="startSceneCamera()">📷 Open Camera</button>
+          <button id="sceneCaptureBtn" class="btn btn-primary" style="display: none; flex: 1; min-width: 140px; background: #059669;" onclick="captureSceneFrame()">📸 Capture Frame</button>
+          <button id="analyzeSceneBtn" class="btn btn-primary" style="display: none; flex: 1; min-width: 140px;" onclick="analyzeScene()">👁️ Analyze Scene</button>
+          <button id="sceneRetakeBtn" class="btn btn-secondary" style="display: none;" onclick="retakeSceneCamera()">🔄 Retake</button>
+          <button id="sceneStopCamBtn" class="btn btn-secondary" style="display: none;" onclick="stopSceneCamera()">Close</button>
+        </div>
+
+        <!-- Optional Secondary Fallback: Gallery / File Upload -->
+        <details style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem; background: rgba(255,255,255,0.03); padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border);">
+          <summary style="cursor: pointer; font-weight: 500;">📁 Upload from gallery or disk (optional fallback)</summary>
+          <div style="margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem;">
+            <input type="file" id="sceneFile" accept="image/*" onchange="handleSceneFileSelected(this)">
+            <button id="sceneUploadAnalyzeBtn" class="btn btn-secondary" onclick="analyzeSceneFromFile()">Analyze Uploaded Image</button>
+          </div>
+        </details>
 
         <div>
           <label>Detections & Depth Report</label>
-          <div id="sceneOutput" class="output-box">Upload an image frame to analyze detected objects, depth distances, and hazards.</div>
+          <div id="sceneOutput" class="output-box">Open the camera or select an image to analyze detected objects, distances, and hazards.</div>
         </div>
       </div>
 
@@ -843,28 +871,201 @@
       } catch (e) {}
     }
 
-    // Vision / Scene Analysis
-    async function analyzeScene() {
-      const fileInput = document.getElementById('sceneFile');
-      const output = document.getElementById('sceneOutput');
-      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+    // Vision / Scene Camera Lifecycle & Analysis
+    let sceneCameraStream = null;
+    let sceneCapturedBlob = null;
 
-      if (!fileInput.files || fileInput.files.length === 0) {
-        output.textContent = "Please select or take an image photo first.";
+    async function startSceneCamera() {
+      const video = document.getElementById('sceneVideo');
+      const placeholder = document.getElementById('sceneCameraPlaceholder');
+      const openBtn = document.getElementById('sceneOpenCamBtn');
+      const captureBtn = document.getElementById('sceneCaptureBtn');
+      const stopBtn = document.getElementById('sceneStopCamBtn');
+      const retakeBtn = document.getElementById('sceneRetakeBtn');
+      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+      const capturedImg = document.getElementById('sceneCapturedImg');
+      const output = document.getElementById('sceneOutput');
+      const statusBadge = document.getElementById('sceneCameraStatus');
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error("Camera API not supported by this browser. Please use HTTPS or the file upload fallback.");
+        }
+
+        output.textContent = "Requesting camera access (preferring rear camera)...";
+
+        // Prefer environment (rear) camera on mobile devices
+        const constraints = {
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        };
+
+        sceneCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        video.srcObject = sceneCameraStream;
+        await video.play();
+
+        // UI state: Camera Active
+        video.style.display = 'block';
+        capturedImg.style.display = 'none';
+        placeholder.style.display = 'none';
+
+        openBtn.style.display = 'none';
+        captureBtn.style.display = 'inline-block';
+        stopBtn.style.display = 'inline-block';
+        retakeBtn.style.display = 'none';
+        analyzeBtn.style.display = 'none';
+
+        statusBadge.textContent = "STREAM ACTIVE";
+        statusBadge.className = "tag tag-safe";
+        output.textContent = "Point your camera towards obstacles or the walking path, then tap 'Capture Frame'.";
+      } catch (err) {
+        console.error("Camera access error:", err);
+        statusBadge.textContent = "CAMERA DENIED";
+        statusBadge.className = "tag tag-hazard";
+        output.innerHTML = `<span style="color: var(--danger);"><strong>Camera Permission Notice:</strong> ${err.message || 'Camera permission was denied or camera is unavailable.'}<br>Please allow camera permissions in your browser address bar, or use the optional file upload below.</span>`;
+        speakText("Camera access unavailable. You may upload an image instead.");
+      }
+    }
+
+    function captureSceneFrame() {
+      const video = document.getElementById('sceneVideo');
+      const canvas = document.getElementById('sceneCanvas');
+      const capturedImg = document.getElementById('sceneCapturedImg');
+      const captureBtn = document.getElementById('sceneCaptureBtn');
+      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+      const retakeBtn = document.getElementById('sceneRetakeBtn');
+      const statusBadge = document.getElementById('sceneCameraStatus');
+      const output = document.getElementById('sceneOutput');
+
+      if (!video.videoWidth || !video.videoHeight) {
+        output.textContent = "Camera stream initializing, please try in a moment...";
         return;
       }
 
-      output.textContent = "Uploading image and running YOLOv8 + MiDaS depth models...";
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob((blob) => {
+        sceneCapturedBlob = blob;
+        capturedImg.src = URL.createObjectURL(blob);
+        capturedImg.style.display = 'block';
+        video.style.display = 'none';
+
+        // Stop live stream to conserve battery & memory
+        stopSceneCameraStreamOnly();
+
+        captureBtn.style.display = 'none';
+        analyzeBtn.style.display = 'inline-block';
+        retakeBtn.style.display = 'inline-block';
+
+        statusBadge.textContent = "FRAME READY";
+        output.textContent = "Frame captured! Tap 'Analyze Scene' to run obstacle detection and safety warnings.";
+        speakText("Frame captured. Tap analyze scene.");
+      }, 'image/jpeg', 0.88);
+    }
+
+    function stopSceneCameraStreamOnly() {
+      if (sceneCameraStream) {
+        sceneCameraStream.getTracks().forEach(t => t.stop());
+        sceneCameraStream = null;
+      }
+    }
+
+    function stopSceneCamera() {
+      stopSceneCameraStreamOnly();
+      const video = document.getElementById('sceneVideo');
+      const capturedImg = document.getElementById('sceneCapturedImg');
+      const placeholder = document.getElementById('sceneCameraPlaceholder');
+      const openBtn = document.getElementById('sceneOpenCamBtn');
+      const captureBtn = document.getElementById('sceneCaptureBtn');
+      const stopBtn = document.getElementById('sceneStopCamBtn');
+      const retakeBtn = document.getElementById('sceneRetakeBtn');
+      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+      const statusBadge = document.getElementById('sceneCameraStatus');
+
+      video.style.display = 'none';
+      capturedImg.style.display = 'none';
+      placeholder.style.display = 'block';
+
+      openBtn.style.display = 'inline-block';
+      captureBtn.style.display = 'none';
+      stopBtn.style.display = 'none';
+      retakeBtn.style.display = 'none';
+      analyzeBtn.style.display = 'none';
+
+      statusBadge.textContent = "CAMERA INACTIVE";
+      statusBadge.className = "tag tag-safe";
+    }
+
+    function retakeSceneCamera() {
+      sceneCapturedBlob = null;
+      startSceneCamera();
+    }
+
+    function handleSceneFileSelected(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        sceneCapturedBlob = file;
+        const capturedImg = document.getElementById('sceneCapturedImg');
+        const placeholder = document.getElementById('sceneCameraPlaceholder');
+        const video = document.getElementById('sceneVideo');
+        const analyzeBtn = document.getElementById('analyzeSceneBtn');
+        const openBtn = document.getElementById('sceneOpenCamBtn');
+
+        capturedImg.src = URL.createObjectURL(file);
+        capturedImg.style.display = 'block';
+        placeholder.style.display = 'none';
+        video.style.display = 'none';
+
+        openBtn.style.display = 'none';
+        analyzeBtn.style.display = 'inline-block';
+        document.getElementById('sceneRetakeBtn').style.display = 'inline-block';
+        document.getElementById('sceneOutput').textContent = "Image selected from disk. Tap 'Analyze Scene'.";
+      }
+    }
+
+    async function analyzeSceneFromFile() {
+      const fileInput = document.getElementById('sceneFile');
+      if (fileInput.files && fileInput.files[0]) {
+        sceneCapturedBlob = fileInput.files[0];
+        await analyzeScene();
+      } else {
+        document.getElementById('sceneOutput').textContent = "Please choose an image file first.";
+      }
+    }
+
+    async function analyzeScene() {
+      const output = document.getElementById('sceneOutput');
+      const analyzeBtn = document.getElementById('analyzeSceneBtn');
+      const lang = (document.getElementById('langSelect') ? document.getElementById('langSelect').value : 'en');
+
+      if (!sceneCapturedBlob) {
+        const fileInput = document.getElementById('sceneFile');
+        if (fileInput.files && fileInput.files[0]) {
+          sceneCapturedBlob = fileInput.files[0];
+        } else {
+          output.textContent = "Please capture a frame or choose an image file first.";
+          return;
+        }
+      }
+
+      output.textContent = "Running YOLOv8 vision and depth estimation...";
       if (analyzeBtn) {
         analyzeBtn.disabled = true;
         analyzeBtn.textContent = "Analyzing Scene...";
       }
 
       const formData = new FormData();
-      formData.append('file', fileInput.files[0]);
+      formData.append('file', sceneCapturedBlob, 'scene.jpg');
 
       try {
-        const res = await fetch('/api/v1/scene/analyze', {
+        const res = await fetch(`/api/v1/scene/analyze?lang=${encodeURIComponent(lang)}`, {
           method: 'POST',
           body: formData
         });
@@ -872,31 +1073,59 @@
         if (!res.ok) {
           const err = await res.json();
           output.textContent = `Analysis error: ${err.detail || 'Failed to process image'}`;
+          speakText("Failed to process image.");
           return;
         }
 
         const data = await res.json();
-        let html = `<strong>Scene Caption:</strong> ${data.caption || 'Obstacle analysis completed.'}<br>`;
-        html += `<strong>Hazards Detected:</strong> ${data.hazards && data.hazards.length ? data.hazards.join(', ') : 'None'}<br><br>`;
-        html += `<strong>Detected Objects:</strong><br>`;
+        const hazards = (data.safety_events || []).filter(e => e.type === 'hazard');
+        const warnings = data.warnings || [];
 
-        if (data.objects && data.objects.length) {
+        let html = `<strong>Scene Summary:</strong> ${data.caption || data.final_description || 'Analysis complete.'}<br><br>`;
+
+        if (hazards.length > 0) {
+          html += `<div style="background: rgba(239, 68, 68, 0.15); border: 1px solid var(--danger); padding: 0.5rem; border-radius: 6px; margin-bottom: 0.5rem;">`;
+          html += `<strong style="color: var(--danger);">⚠️ Active Hazards (${hazards.length}):</strong><br>`;
+          hazards.forEach(h => {
+            html += `• ${h.message || `${h.object} is ${h.distance} on your ${h.direction}`}<br>`;
+          });
+          html += `</div>`;
+        }
+
+        if (warnings.length > 0 && hazards.length === 0) {
+          html += `<div style="background: rgba(245, 158, 11, 0.15); border: 1px solid var(--warning); padding: 0.5rem; border-radius: 6px; margin-bottom: 0.5rem;">`;
+          html += `<strong style="color: var(--warning);">Guidance Warnings:</strong> ${warnings.join('. ')}<br>`;
+          html += `</div>`;
+        }
+
+        html += `<strong>Detected Objects (${(data.objects || []).length}):</strong><br>`;
+        if (data.objects && data.objects.length > 0) {
           data.objects.forEach(obj => {
-            html += `<div class="step-item">• ${obj.name} — Position: ${obj.direction || 'ahead'}, Distance: ${obj.distance || 'unknown'} (confidence: ${Math.round((obj.confidence || 0.8) * 100)}%)</div>`;
+            const isHz = obj.is_hazard ? '<span class="tag tag-hazard" style="font-size:0.7rem;">HAZARD</span>' : '';
+            html += `<div class="step-item">• <strong>${obj.name}</strong> — Proximity: <em>${obj.distance || 'medium'}</em>, Direction: <em>${obj.direction || 'ahead'}</em> (confidence: ${Math.round((obj.confidence || 0.8) * 100)}%) ${isHz}</div>`;
           });
         } else {
-          html += `<div>No prominent obstacles detected. Path clear.</div>`;
+          html += `<div>No prominent obstacles detected. Path ahead appears clear.</div>`;
         }
 
         output.innerHTML = html;
-        const spoken = data.caption || 'Path clear.';
+
+        // Formulate actionable voice output: Prioritize warnings/hazards, then scene caption
+        let spoken = "";
+        if (hazards.length > 0) {
+          spoken = hazards.map(h => h.message).join('. ');
+        } else if (warnings.length > 0) {
+          spoken = warnings.join('. ');
+        } else {
+          spoken = data.final_description || data.caption || "Path ahead appears clear.";
+        }
         speakText(spoken);
       } catch (err) {
-        output.textContent = `Error connecting to scene service: ${err.message}`;
+        output.textContent = `Connection error: ${err.message}`;
       } finally {
         if (analyzeBtn) {
           analyzeBtn.disabled = false;
-          analyzeBtn.textContent = "Analyze Camera Frame";
+          analyzeBtn.textContent = "👁️ Analyze Scene";
         }
       }
     }

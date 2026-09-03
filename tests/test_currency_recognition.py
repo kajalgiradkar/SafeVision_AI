@@ -91,6 +91,137 @@ class TestCurrencyRecognitionService(unittest.TestCase):
         finally:
             self.service.extract_ocr_tokens = orig_extract
 
+    def test_note_never_identified_by_number_alone(self):
+        """CRITICAL: A note must NEVER be identified using denomination number alone."""
+        # Square white receipt or paper with '100' written on it
+        h, w = 300, 300
+        paper_frame = np.full((h, w, 3), (240, 240, 240), dtype=np.uint8)
+        cv2.putText(paper_frame, "100", (50, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (10, 10, 10), 2)
+
+        orig_extract = self.service.extract_ocr_tokens
+        # Only '100' detected, no RBI keywords, white/neutral color (no lavender)
+        self.service.extract_ocr_tokens = lambda frame: (["100"], "100")
+        try:
+            resp = self.service.recognize_currency(paper_frame, lang="en")
+            # Must NOT be recognized as ₹100 note!
+            self.assertFalse(resp.recognized)
+            self.assertEqual(resp.denomination, "UNKNOWN")
+            self.assertLess(resp.confidence, CONFIDENCE_THRESHOLD)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_contradictory_signals_penalized_and_rejected(self):
+        """If OCR says 100 but color is Bright Orange of ₹200, it must be rejected."""
+        h, w = 200, 430
+        # Bright Orange BGR ~ (20, 140, 240) in HSV is H~18, S~230, V~240
+        orange_frame = np.zeros((h, w, 3), dtype=np.uint8)
+        orange_hsv = np.full((h, w, 3), (18, 230, 240), dtype=np.uint8)
+        orange_bgr = cv2.cvtColor(orange_hsv, cv2.COLOR_HSV2BGR)
+
+        orig_extract = self.service.extract_ocr_tokens
+        # Contradictory: OCR says '100'
+        self.service.extract_ocr_tokens = lambda frame: (["100"], "100")
+        try:
+            resp = self.service.recognize_currency(orange_bgr, lang="en")
+            self.assertFalse(resp.recognized)
+            self.assertNotEqual(resp.denomination, "₹100 NOTE")
+            self.assertLess(resp.confidence, CONFIDENCE_THRESHOLD)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_valid_note_10_recognition(self):
+        """Chocolate brown note with ~2.15 aspect ratio and '10' token."""
+        h, w = 200, 430
+        # Chocolate Brown HSV: H~14, S~100, V~100
+        brown_hsv = np.full((h, w, 3), (14, 100, 100), dtype=np.uint8)
+        brown_bgr = cv2.cvtColor(brown_hsv, cv2.COLOR_HSV2BGR)
+        cv2.putText(brown_bgr, "10 RESERVE BANK OF INDIA", (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (10, 10, 10), 2)
+
+        orig_extract = self.service.extract_ocr_tokens
+        self.service.extract_ocr_tokens = lambda frame: (["10", "RESERVE", "BANK"], "10 RESERVE BANK OF INDIA")
+        try:
+            resp = self.service.recognize_currency(brown_bgr, lang="en")
+            self.assertTrue(resp.recognized)
+            self.assertEqual(resp.denomination, "₹10 NOTE")
+            self.assertEqual(resp.value, 10)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_valid_note_50_recognition(self):
+        """Fluorescent blue note with ~2.05 aspect ratio and '50' token."""
+        h, w = 200, 410
+        # Fluorescent Blue HSV: H~100, S~140, V~160
+        blue_hsv = np.full((h, w, 3), (100, 140, 160), dtype=np.uint8)
+        blue_bgr = cv2.cvtColor(blue_hsv, cv2.COLOR_HSV2BGR)
+        cv2.putText(blue_bgr, "50 RESERVE BANK OF INDIA", (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (10, 10, 10), 2)
+
+        orig_extract = self.service.extract_ocr_tokens
+        self.service.extract_ocr_tokens = lambda frame: (["50", "RESERVE", "BANK"], "50 RESERVE BANK OF INDIA")
+        try:
+            resp = self.service.recognize_currency(blue_bgr, lang="en")
+            self.assertTrue(resp.recognized)
+            self.assertEqual(resp.denomination, "₹50 NOTE")
+            self.assertEqual(resp.value, 50)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_valid_note_200_recognition(self):
+        """Bright orange note with ~2.15 aspect ratio and '200' token."""
+        h, w = 200, 430
+        # Bright orange HSV: H~18, S~190, V~200
+        orange_hsv = np.full((h, w, 3), (18, 190, 200), dtype=np.uint8)
+        orange_bgr = cv2.cvtColor(orange_hsv, cv2.COLOR_HSV2BGR)
+        cv2.putText(orange_bgr, "200 RESERVE BANK OF INDIA", (20, 100), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (10, 10, 10), 2)
+
+        orig_extract = self.service.extract_ocr_tokens
+        self.service.extract_ocr_tokens = lambda frame: (["200", "RESERVE", "BANK"], "200 RESERVE BANK OF INDIA")
+        try:
+            resp = self.service.recognize_currency(orange_bgr, lang="en")
+            self.assertTrue(resp.recognized)
+            self.assertEqual(resp.denomination, "₹200 NOTE")
+            self.assertEqual(resp.value, 200)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_valid_coin_10_recognition(self):
+        """Circular coin with '10' token and bimetallic profile."""
+        h, w = 300, 300
+        coin_frame = np.full((h, w, 3), (40, 40, 40), dtype=np.uint8)
+        # Silver outer ring
+        cv2.circle(coin_frame, (150, 150), 100, (180, 180, 180), -1)
+        # Bronze core
+        cv2.circle(coin_frame, (150, 150), 55, (50, 120, 170), -1)
+
+        orig_extract = self.service.extract_ocr_tokens
+        self.service.extract_ocr_tokens = lambda frame: (["10", "RUPEES"], "10 RUPEES")
+        try:
+            resp = self.service.recognize_currency(coin_frame, lang="en")
+            self.assertTrue(resp.recognized)
+            self.assertEqual(resp.denomination, "₹10 COIN")
+            self.assertEqual(resp.value, 10)
+            self.assertEqual(resp.currency_type, "COIN")
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
+    def test_valid_coin_20_recognition(self):
+        """Coin with '20' token."""
+        h, w = 300, 300
+        coin_frame = np.full((h, w, 3), (40, 40, 40), dtype=np.uint8)
+        cv2.circle(coin_frame, (150, 150), 100, (170, 170, 170), -1)
+        cv2.circle(coin_frame, (150, 150), 55, (60, 140, 190), -1)
+
+        orig_extract = self.service.extract_ocr_tokens
+        self.service.extract_ocr_tokens = lambda frame: (["20", "RUPEES"], "20 RUPEES")
+        try:
+            resp = self.service.recognize_currency(coin_frame, lang="mr")
+            self.assertTrue(resp.recognized)
+            self.assertEqual(resp.denomination, "₹20 COIN")
+            self.assertEqual(resp.value, 20)
+            self.assertEqual(resp.currency_type, "COIN")
+            self.assertIn("वीस रुपयांचे नाणे", resp.spoken_text)
+        finally:
+            self.service.extract_ocr_tokens = orig_extract
+
 
 class TestCurrencyEndpoints(unittest.TestCase):
     def setUp(self):

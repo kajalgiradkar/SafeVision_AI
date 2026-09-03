@@ -281,6 +281,22 @@ class CurrencyRecognitionTest {
     }
 
     @Test
+    fun testNoteNeverIdentifiedByNumberAlone() {
+        // A piece of plain paper with "100" printed on it without lavender color or RBI keywords
+        val whitePaper = ColorSignature(hue = 0f, saturation = 0.02f, brightness = 0.90f)
+        val result = CurrencyDetector.classifySignals(
+            colorSig = whitePaper,
+            rawOcrText = "100",
+            aspectRatio = 1.0f,
+            isCircular = false
+        )
+        // Must NOT be recognized as ₹100 note
+        assertFalse("Number alone without color or RBI keywords must not be recognized", result.denomination.isRecognized())
+        assertEquals(CurrencyDenomination.UNKNOWN, result.denomination)
+        assertTrue(result.confidence < 0.60f)
+    }
+
+    @Test
     fun testYearsAndSerialNumbersFiltered() {
         val neutralColor = ColorSignature(hue = 100f, saturation = 0.10f, brightness = 0.50f)
         val result = CurrencyDetector.classifySignals(

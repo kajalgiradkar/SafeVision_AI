@@ -29,6 +29,7 @@ RUN pip install --upgrade pip setuptools wheel && \
     pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code
+COPY yolov8n.pt .
 COPY backend/ ./backend/
 COPY ["AI Accessibility + Safe Path Recomendation/", "./AI Accessibility + Safe Path Recomendation/"]
 COPY AI_Scene_Understanding/ ./AI_Scene_Understanding/
@@ -47,4 +48,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
 # Start production ASGI server with uvicorn workers
-CMD ["sh", "-c", "uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2 --proxy-headers --forwarded-allow-ips '*'"]
+CMD ["sh", "-c", "uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips '*'"]

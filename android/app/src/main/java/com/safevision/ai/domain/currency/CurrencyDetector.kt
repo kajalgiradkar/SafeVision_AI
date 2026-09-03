@@ -196,8 +196,17 @@ object CurrencyDetector {
                 Log.w(TAG_CURRENCY, "CURRENCY_CONFLICT: OCR detected ${denom.name} but saturated color conflicts ($colorScore)")
                 confidence = 0.45f
             } else if (ocrScore >= 0.80f) {
-                // OCR strongly detected note denomination under ambient/indoor lighting
-                confidence = if (hasRbiKeywords) 0.88f else 0.82f
+                // Denomination numeral detected: NEVER identify by number alone without supporting signals
+                confidence = if (hasRbiKeywords && colorScore >= 0.20f) {
+                    0.80f
+                } else if (hasRbiKeywords) {
+                    0.72f
+                } else if (colorScore >= 0.35f) {
+                    0.70f
+                } else {
+                    // Raw number alone on arbitrary paper/background
+                    0.45f
+                }
             } else if (hasConflictingToken) {
                 // Conflicting explicit denomination token in frame for another note
                 confidence = 0.20f

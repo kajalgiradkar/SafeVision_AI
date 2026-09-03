@@ -1,14 +1,16 @@
 # backend/app/services/currency_service.py
 """
-SafeVision AI — Production Backend Currency Recognition Engine.
+SafeVision AI — Production Backend Currency & Coin Recognition Engine.
 Evaluates multi-modal visual evidence:
-- Chromatic distribution in HSV color space
-- Aspect ratio and geometric contour analysis
-- RBI keyword & numeral token matching
-- Frame luminance and blur quality assessment
-Strictly adheres to safe thresholding: NEVER guesses a denomination.
+1. Denomination numeral and spelled text in English, Hindi, and Marathi
+2. RBI security tokens and official keywords
+3. Chromatic distribution in HSV matching RBI Mahatma Gandhi New Series specifications
+4. Banknote aspect ratio and perspective-corrected geometry
+5. Contour-based banknote and coin segmentation (background elimination)
+6. Dedicated coin recognition pipeline (circularity, metal appearance, bimetallic features)
+7. Image quality gate (blur, exposure, lighting)
+8. Signal consistency penalty: NEVER identifies a note from number alone.
 Supports Indian Rupee (INR) notes (₹10, ₹20, ₹50, ₹100, ₹200, ₹500) and coins (₹1, ₹2, ₹5, ₹10, ₹20).
-Multilingual output in English, Hindi, and Marathi.
 """
 import re
 import cv2
@@ -16,9 +18,8 @@ import numpy as np
 from typing import Dict, Any, List, Optional, Tuple
 from backend.app.schemas.currency import CurrencyRecognitionResponse
 
-# Canonical Indian Rupee Denomination Definitions
-DENOMINATIONS = {
-    # ── Banknotes (RBI Mahatma Gandhi New Series) ──
+# Canonical Indian Rupee Banknote Profiles (RBI Mahatma Gandhi New Series)
+BANKNOTE_PROFILES = {
     "INR_10_NOTE": {
         "value": 10,
         "type": "NOTE",
@@ -27,8 +28,8 @@ DENOMINATIONS = {
         "hindiName": "दस रुपये का नोट",
         "marathiName": "दहा रुपयांची नोट",
         "colorDescription": "Chocolate Brown",
-        # HSV in OpenCV scale: H: 0-179, S: 0-255, V: 0-255
-        "hMin": 8, "hMax": 22, "sMin": 60, "vMin": 50, "vMax": 170,
+        # HSV OpenCV scale (H: 0-179, S: 0-255, V: 0-255)
+        "hMin": 8, "hMax": 24, "sMin": 50, "sMax": 200, "vMin": 50, "vMax": 180,
         "aspectRatio": 2.15,
         "tokens": ["10", "TEN", "दस", "दहा", "१०"]
     },
@@ -40,7 +41,7 @@ DENOMINATIONS = {
         "hindiName": "बीस रुपये का नोट",
         "marathiName": "वीस रुपयांची नोट",
         "colorDescription": "Greenish Yellow",
-        "hMin": 24, "hMax": 42, "sMin": 70, "vMin": 80, "vMax": 220,
+        "hMin": 25, "hMax": 46, "sMin": 60, "sMax": 230, "vMin": 80, "vMax": 230,
         "aspectRatio": 2.15,
         "tokens": ["20", "TWENTY", "बीस", "वीस", "२०"]
     },
@@ -52,7 +53,7 @@ DENOMINATIONS = {
         "hindiName": "पचास रुपये का नोट",
         "marathiName": "पन्नास रुपयांची नोट",
         "colorDescription": "Fluorescent Blue",
-        "hMin": 85, "hMax": 115, "sMin": 70, "vMin": 90, "vMax": 240,
+        "hMin": 85, "hMax": 118, "sMin": 60, "sMax": 240, "vMin": 85, "vMax": 245,
         "aspectRatio": 2.05,
         "tokens": ["50", "FIFTY", "पचास", "पन्नास", "५०"]
     },
@@ -64,7 +65,7 @@ DENOMINATIONS = {
         "hindiName": "एक सौ रुपये का नोट",
         "marathiName": "शंभर रुपयांची नोट",
         "colorDescription": "Lavender",
-        "hMin": 120, "hMax": 150, "sMin": 30, "sMax": 170, "vMin": 70, "vMax": 220,
+        "hMin": 118, "hMax": 155, "sMin": 25, "sMax": 175, "vMin": 70, "vMax": 225,
         "aspectRatio": 2.10,
         "tokens": ["100", "HUNDRED", "एक सौ", "शंभर", "१००"]
     },
@@ -76,7 +77,7 @@ DENOMINATIONS = {
         "hindiName": "दो सौ रुपये का नोट",
         "marathiName": "दोनशे रुपयांची नोट",
         "colorDescription": "Bright Orange-Yellow",
-        "hMin": 12, "hMax": 26, "sMin": 140, "vMin": 150, "vMax": 255,
+        "hMin": 12, "hMax": 26, "sMin": 130, "sMax": 255, "vMin": 140, "vMax": 255,
         "aspectRatio": 2.15,
         "tokens": ["200", "TWO HUNDRED", "दो सौ", "दोनशे", "२००"]
     },
@@ -88,12 +89,14 @@ DENOMINATIONS = {
         "hindiName": "पाँच सौ रुपये का नोट",
         "marathiName": "पाचशे रुपयांची नोट",
         "colorDescription": "Stone Grey",
-        # Grey has low saturation (< 55) and moderate brightness
-        "hMin": 0, "hMax": 179, "sMax": 55, "vMin": 60, "vMax": 205,
+        "hMin": 0, "hMax": 179, "sMax": 55, "vMin": 55, "vMax": 210,
         "aspectRatio": 2.25,
         "tokens": ["500", "FIVE HUNDRED", "पाँच सौ", "पाचशे", "५००"]
-    },
-    # ── Coins ──
+    }
+}
+
+# Canonical Indian Rupee Coin Profiles
+COIN_PROFILES = {
     "INR_1_COIN": {
         "value": 1,
         "type": "COIN",
@@ -101,8 +104,9 @@ DENOMINATIONS = {
         "shortLabel": "₹1 COIN",
         "hindiName": "एक रुपये का सिक्का",
         "marathiName": "एक रुपयाचे नाणे",
-        "colorDescription": "Stainless Steel / Silver",
+        "colorDescription": "Ferritic Stainless Steel / Silver",
         "aspectRatio": 1.0,
+        "isBiMetallic": False,
         "tokens": ["1", "ONE", "एक", "१"]
     },
     "INR_2_COIN": {
@@ -112,8 +116,9 @@ DENOMINATIONS = {
         "shortLabel": "₹2 COIN",
         "hindiName": "दो रुपये का सिक्का",
         "marathiName": "दोन रुपयांचे नाणे",
-        "colorDescription": "Stainless Steel / Nickel",
+        "colorDescription": "Ferritic Stainless Steel / Silver",
         "aspectRatio": 1.0,
+        "isBiMetallic": False,
         "tokens": ["2", "TWO", "दो", "दोन", "२"]
     },
     "INR_5_COIN": {
@@ -124,8 +129,9 @@ DENOMINATIONS = {
         "hindiName": "पाँच रुपये का सिक्का",
         "marathiName": "पाच रुपयांचे नाणे",
         "colorDescription": "Nickel-Brass / Golden",
-        "hMin": 18, "hMax": 36, "sMin": 60, "vMin": 80, "vMax": 230,
+        "hMin": 15, "hMax": 38, "sMin": 45, "vMin": 75, "vMax": 235,
         "aspectRatio": 1.0,
+        "isBiMetallic": False,
         "tokens": ["5", "FIVE", "पाँच", "पाच", "५"]
     },
     "INR_10_COIN": {
@@ -137,6 +143,7 @@ DENOMINATIONS = {
         "marathiName": "दहा रुपयांचे नाणे",
         "colorDescription": "Bi-Metallic (Bronze-Aluminium Core, Cupro-Nickel Ring)",
         "aspectRatio": 1.0,
+        "isBiMetallic": True,
         "tokens": ["10", "TEN", "दस", "दहा", "१०"]
     },
     "INR_20_COIN": {
@@ -148,9 +155,13 @@ DENOMINATIONS = {
         "marathiName": "वीस रुपयांचे नाणे",
         "colorDescription": "Bi-Metallic 12-Sided (Nickel-Brass Core)",
         "aspectRatio": 1.0,
+        "isBiMetallic": True,
         "tokens": ["20", "TWENTY", "बीस", "वीस", "२०"]
-    },
+    }
 }
+
+# Combine for lookup
+DENOMINATIONS = {**BANKNOTE_PROFILES, **COIN_PROFILES}
 
 RBI_KEYWORDS = [
     "RESERVE", "BANK", "INDIA", "BHARATIYA", "RUPEES", "RUPEE",
@@ -158,16 +169,15 @@ RBI_KEYWORDS = [
     "भारतीय", "रिजर्व", "बैंक", "रुपये", "रुपया", "भारत", "सत्यमेव", "जयते"
 ]
 
-CONFIDENCE_THRESHOLD = 0.60
+CONFIDENCE_THRESHOLD = 0.65
 
 
 class CurrencyService:
     def __init__(self):
-        # Lazy OCR reference
-        self._ocr_initialized = False
+        self._tesseract_available: Optional[bool] = None
 
     def assess_frame_quality(self, frame: np.ndarray) -> Dict[str, Any]:
-        """Assess lighting and blur to provide actionable camera feedback."""
+        """Assess lighting and blur to provide actionable guidance for blind users."""
         if frame is None or frame.size == 0:
             return {"usable": False, "guidance": "Camera image unavailable."}
 
@@ -175,85 +185,132 @@ class CurrencyService:
         avg_lum = float(np.mean(gray))
         blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
-        if avg_lum < 25.0:
-            return {"usable": False, "guidance": "Image is too dark. Increase lighting."}
-        if avg_lum > 245.0:
-            return {"usable": False, "guidance": "Image is washed out or overexposed."}
-        if blur_score < 12.0:
-            return {"usable": False, "guidance": "Image is blurry. Hold camera steady."}
-
-        return {"usable": True, "guidance": None, "lum": avg_lum, "blur": blur_score}
-
-    def extract_chromatic_features(self, frame: np.ndarray) -> Dict[str, float]:
-        """Compute dominant HSV color components from the central ROI."""
-        h, w = frame.shape[:2]
-        # Focus on the central 70% of the image to reduce background clutter
-        y1, y2 = int(h * 0.15), int(h * 0.85)
-        x1, x2 = int(w * 0.15), int(w * 0.85)
-        crop = frame[y1:y2, x1:x2]
-
-        hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-        h_channel, s_channel, v_channel = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+        if avg_lum < 20.0:
+            return {
+                "usable": False,
+                "guidance": "Please hold the note steady and closer to the camera with more light."
+            }
+        if avg_lum > 250.0:
+            return {
+                "usable": False,
+                "guidance": "Image has severe glare. Please adjust the angle."
+            }
+        if blur_score < 4.0:
+            return {
+                "usable": False,
+                "guidance": "Please hold the note steady and closer to the camera."
+            }
 
         return {
-            "hue": float(np.median(h_channel)),
-            "sat": float(np.median(s_channel)),
-            "val": float(np.median(v_channel))
+            "usable": True,
+            "guidance": None,
+            "lum": avg_lum,
+            "blur": blur_score
         }
 
-    def estimate_geometry(self, frame: np.ndarray) -> Tuple[float, bool]:
-        """Estimate aspect ratio and whether the prominent shape is circular (coin)."""
+    def segment_currency_region(self, frame: np.ndarray) -> Tuple[np.ndarray, float, bool, bool]:
+        """
+        Segment the banknote or coin region using adaptive thresholding and contour detection.
+        Returns: (cropped_roi, aspect_ratio, is_circular, is_segmented)
+        """
+        h, w = frame.shape[:2]
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if len(frame.shape) == 3 else frame
         blurred = cv2.GaussianBlur(gray, (7, 7), 0)
         _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
         contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        if not contours:
-            h, w = frame.shape[:2]
+        min_area = (h * w) * 0.05  # At least 5% of the frame
+
+        valid_contours = [c for c in contours if cv2.contourArea(c) >= min_area]
+
+        if not valid_contours:
+            # Fallback to central 75% crop if no discrete contour detected
+            y1, y2 = int(h * 0.12), int(h * 0.88)
+            x1, x2 = int(w * 0.12), int(w * 0.88)
+            crop = frame[y1:y2, x1:x2]
             aspect = max(w, h) / float(max(1, min(w, h)))
-            return aspect, False
+            return crop, aspect, False, False
 
-        # Find the largest contour by area
-        c = max(contours, key=cv2.contourArea)
-        x, y, w, h = cv2.boundingRect(c)
-        aspect = max(w, h) / float(max(1, min(w, h)))
+        # Pick the most prominent contour by area
+        best_c = max(valid_contours, key=cv2.contourArea)
+        x, y, cw, ch = cv2.boundingRect(best_c)
+        aspect = max(cw, ch) / float(max(1, min(cw, ch)))
 
-        # Circularity check: 4 * pi * Area / Perimeter^2
-        perimeter = cv2.arcLength(c, True)
-        area = cv2.contourArea(c)
+        # Circularity test: 4 * pi * Area / (Perimeter^2)
+        perimeter = cv2.arcLength(best_c, True)
+        area = cv2.contourArea(best_c)
         circularity = (4 * np.pi * area) / (perimeter * perimeter) if perimeter > 0 else 0.0
-        is_circular = circularity > 0.70 and 0.85 <= aspect <= 1.25
 
-        return float(aspect), bool(is_circular)
+        is_circular = circularity > 0.68 and 0.80 <= (float(cw) / float(ch)) <= 1.25
+
+        # Add small safety padding and crop
+        pad_x = int(cw * 0.03)
+        pad_y = int(ch * 0.03)
+        crop_x1 = max(0, x - pad_x)
+        crop_y1 = max(0, y - pad_y)
+        crop_x2 = min(w, x + cw + pad_x)
+        crop_y2 = min(h, y + ch + pad_y)
+
+        crop = frame[crop_y1:crop_y2, crop_x1:crop_x2]
+        if crop.size == 0:
+            crop = frame
+
+        return crop, aspect, is_circular, True
+
+    def extract_chromatic_features(self, crop: np.ndarray) -> Dict[str, float]:
+        """Compute dominant HSV color components from foreground pixels, eliminating background."""
+        hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+        h_ch, s_ch, v_ch = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+
+        # Mask out extreme darkness (shadows) and pure white (overexposed glare)
+        valid_mask = (v_ch > 30) & (v_ch < 248) & ((s_ch > 20) | (v_ch > 60))
+        if np.count_nonzero(valid_mask) > 100:
+            h_vals = h_ch[valid_mask]
+            s_vals = s_ch[valid_mask]
+            v_vals = v_ch[valid_mask]
+        else:
+            h_vals, s_vals, v_vals = h_ch.flatten(), s_ch.flatten(), v_ch.flatten()
+
+        return {
+            "hue": float(np.median(h_vals)),
+            "sat": float(np.median(s_vals)),
+            "val": float(np.median(v_vals)),
+            "sat_std": float(np.std(s_vals)),
+            "val_std": float(np.std(v_vals))
+        }
 
     def extract_ocr_tokens(self, frame: np.ndarray) -> Tuple[List[str], str]:
-        """Extract keywords and numerals using available OCR engine or fallback."""
+        """Extract keywords and numerals using available OCR engine or graceful fallback."""
         tokens = []
         raw_text = ""
         try:
             import pytesseract
-            # Run lightweight Tesseract if binary is available
-            raw_text = pytesseract.image_to_string(frame, timeout=2.0)
+            raw_text = pytesseract.image_to_string(frame, lang="eng+hin+mar", timeout=3.0)
             clean_text = raw_text.upper()
-            # Find numbers
             digits = re.findall(r"\b(10|20|50|100|200|500|1|2|5)\b", clean_text)
             tokens.extend(digits)
-            # Find RBI keywords
+            # Find Devanagari numerals
+            devanagari_digits = re.findall(r"(१०|२०|५०|१००|२००|५००|१|२|५)", raw_text)
+            tokens.extend(devanagari_digits)
             for kw in RBI_KEYWORDS:
-                if kw in clean_text:
+                if kw in clean_text or kw in raw_text:
                     tokens.append(kw)
         except Exception:
-            # Tesseract binary not configured or timed out; OCR tokens skipped gracefully
             pass
-
         return tokens, raw_text
 
     def recognize_currency(self, frame: np.ndarray, lang: str = "en") -> CurrencyRecognitionResponse:
         """
-        Main entry point for currency recognition on a camera frame.
-        Guarantees non-guessing behavior: if signals are weak, returns UNKNOWN.
+        Main multi-signal recognition pipeline for Indian banknotes and coins.
+        CRITICAL: Never identifies a banknote using denomination number alone.
+        Combines:
+        1. Numeral token
+        2. RBI keywords
+        3. Color distribution matching RBI specifications
+        4. Banknote aspect ratio & geometry
+        5. Quality assessment & contradiction penalties
         """
-        # 1. Resize high-resolution frames for fast, CPU-friendly evaluation
+        # 1. Downscale high-resolution frames for fast execution
         h, w = frame.shape[:2]
         max_dim = 800
         if max(h, w) > max_dim:
@@ -262,82 +319,42 @@ class CurrencyService:
         else:
             proc_frame = frame
 
-        # 2. Quality assessment
+        # 2. Quality assessment gate
         quality = self.assess_frame_quality(proc_frame)
         if not quality["usable"]:
             return self._build_unknown_response(
                 confidence=0.15,
-                guidance=quality.get("guidance", "Poor frame quality"),
+                guidance=quality.get("guidance", "Please hold the note steady and closer to the camera."),
                 lang=lang
             )
 
-        # 3. Extract multi-modal signals
-        chroma = self.extract_chromatic_features(proc_frame)
-        aspect, is_circular = self.estimate_geometry(proc_frame)
+        # 3. Contour segmentation
+        roi, aspect, is_circular, is_segmented = self.segment_currency_region(proc_frame)
+        chroma = self.extract_chromatic_features(roi)
         ocr_tokens, raw_ocr = self.extract_ocr_tokens(proc_frame)
 
-        # 4. Score all supported denominations
-        scored_candidates = []
-        for denom_id, spec in DENOMINATIONS.items():
-            score = 0.0
-            type_is_coin = spec["type"] == "COIN"
+        # 4. Run dedicated pipelines for Banknotes and Coins
+        note_candidate = self._evaluate_banknote_pipeline(chroma, aspect, ocr_tokens, raw_ocr, is_circular)
+        coin_candidate = self._evaluate_coin_pipeline(roi, chroma, aspect, is_circular, ocr_tokens, raw_ocr)
 
-            # 4a. Geometry & Aspect Ratio Match
-            if type_is_coin:
-                if is_circular or 0.85 <= aspect <= 1.25:
-                    score += 0.35
-                else:
-                    score -= 0.20
-            else:
-                # Banknotes have aspect ratio ~2.0-2.3
-                if 1.70 <= aspect <= 2.60:
-                    score += 0.25
-                elif aspect < 1.4:
-                    score -= 0.15
+        # 5. Select best candidate based on geometry and confidence
+        if is_circular and coin_candidate["confidence"] >= 0.50:
+            best_candidate = coin_candidate
+        elif not is_circular and note_candidate["confidence"] >= coin_candidate["confidence"]:
+            best_candidate = note_candidate
+        elif coin_candidate["confidence"] > note_candidate["confidence"]:
+            best_candidate = coin_candidate
+        else:
+            best_candidate = note_candidate
 
-            # 4b. Chromatic Profile Match
-            color_match = False
-            if "hMin" in spec and "hMax" in spec:
-                h_val = chroma["hue"]
-                s_val = chroma["sat"]
-                v_val = chroma["val"]
+        best_spec = best_candidate["spec"]
+        best_conf = best_candidate["confidence"]
 
-                h_match = spec["hMin"] <= h_val <= spec["hMax"]
-                s_match = s_val >= spec.get("sMin", 0) and s_val <= spec.get("sMax", 255)
-                v_match = v_val >= spec.get("vMin", 0) and v_val <= spec.get("vMax", 255)
-
-                if h_match and s_match and v_match:
-                    color_match = True
-                    score += 0.40
-            elif denom_id == "INR_500_NOTE":
-                # Stone Grey: low saturation, moderate brightness
-                if chroma["sat"] < 55 and 60 <= chroma["val"] <= 205:
-                    color_match = True
-                    score += 0.40
-
-            # 4c. OCR Token Match (High Precision)
-            token_matches = [t for t in spec["tokens"] if t in ocr_tokens or t in raw_ocr]
-            if token_matches:
-                score += 0.45
-
-            # RBI security keywords present
-            has_rbi = any(kw in ocr_tokens for kw in ["RESERVE", "BANK", "INDIA", "RUPEES", "भारतीय", "रिजर्व"])
-            if has_rbi and not type_is_coin:
-                score += 0.15
-
-            confidence = max(0.0, min(1.0, score))
-            scored_candidates.append((denom_id, spec, confidence, color_match))
-
-        # 5. Select best candidate
-        scored_candidates.sort(key=lambda x: x[2], reverse=True)
-        best_id, best_spec, best_conf, best_color = scored_candidates[0]
-
-        # 6. Apply Strict Accuracy Threshold: NEVER GUESS
-        if best_conf < CONFIDENCE_THRESHOLD:
-            # Report truthful uncertainty
+        # 6. Apply strict confidence threshold: NEVER GUESS
+        if best_conf < CONFIDENCE_THRESHOLD or best_candidate["denom_id"] == "UNKNOWN":
             return self._build_unknown_response(
                 confidence=float(best_conf),
-                guidance="Unable to identify currency. Adjust angle or light.",
+                guidance="Please hold the note steady and closer to the camera.",
                 lang=lang,
                 ocr_tokens=ocr_tokens
             )
@@ -351,7 +368,7 @@ class CurrencyService:
         else:
             spoken = f"Indian currency. {best_spec['displayName']}."
 
-        conf_level = "HIGH" if best_conf >= 0.80 else "MEDIUM"
+        conf_level = "HIGH" if best_conf >= 0.82 else "MEDIUM"
 
         return CurrencyRecognitionResponse(
             denomination=best_spec["shortLabel"],
@@ -367,6 +384,185 @@ class CurrencyService:
             ocr_tokens=ocr_tokens,
             error=None
         )
+
+    @staticmethod
+    def _matches_token(target: str, ocr_tokens: List[str], raw_text: str) -> bool:
+        """Check if target token matches as a distinct word or digit, never as an arbitrary substring."""
+        if target in ocr_tokens:
+            return True
+        pattern = rf"(?<!\d){re.escape(target)}(?!\d)" if target.isdigit() else rf"\b{re.escape(target)}\b"
+        return bool(re.search(pattern, raw_text, re.IGNORECASE))
+
+    def _evaluate_banknote_pipeline(
+        self,
+        chroma: Dict[str, float],
+        aspect: float,
+        ocr_tokens: List[str],
+        raw_ocr: str,
+        is_circular: bool
+    ) -> Dict[str, Any]:
+        """
+        Banknote recognition using multi-signal weighted fusion.
+        NEVER relies on numeral alone.
+        """
+        best_denom_id = "UNKNOWN"
+        best_spec = None
+        best_score = 0.0
+
+        has_rbi = any(kw in ocr_tokens for kw in ["RESERVE", "BANK", "INDIA", "RUPEES", "BHARATIYA", "भारतीय", "रिजर्व"])
+
+        for denom_id, spec in BANKNOTE_PROFILES.items():
+            # 1. OCR Numeral and Token Match (Weight: 0.35)
+            ocr_score = 0.0
+            token_matches = [t for t in spec["tokens"] if self._matches_token(t, ocr_tokens, raw_ocr)]
+            if token_matches:
+                ocr_score = 0.35
+
+            # 2. Color Profile Match (Weight: 0.35)
+            color_score = 0.0
+            h_val = chroma["hue"]
+            s_val = chroma["sat"]
+            v_val = chroma["val"]
+
+            if denom_id == "INR_500_NOTE":
+                # Stone Grey: Low saturation (<55) and mid-range brightness
+                if s_val < 55 and 55 <= v_val <= 215:
+                    color_score = 0.35
+                elif s_val < 70:
+                    color_score = 0.15
+            else:
+                h_match = spec["hMin"] <= h_val <= spec["hMax"]
+                s_match = s_val >= spec.get("sMin", 0) and s_val <= spec.get("sMax", 255)
+                v_match = v_val >= spec.get("vMin", 0) and v_val <= spec.get("vMax", 255)
+
+                if h_match and s_match and v_match:
+                    color_score = 0.35
+                elif h_match and s_match:
+                    color_score = 0.20
+                elif h_match:
+                    color_score = 0.10
+
+            # 3. Geometry / Aspect Ratio Match (Weight: 0.15)
+            geometry_score = 0.0
+            if not is_circular:
+                if 1.80 <= aspect <= 2.50:
+                    geometry_score = 0.15
+                elif 1.50 <= aspect <= 2.80:
+                    geometry_score = 0.08
+
+            # 4. RBI Keyword Tokens (Weight: 0.15)
+            rbi_score = 0.15 if has_rbi else 0.0
+
+            # Combined weighted score
+            total_score = ocr_score + color_score + geometry_score + rbi_score
+
+            # 5. CONTRADICTION PENALTY (CRITICAL ACCURACY REQUIREMENT)
+            # If OCR numeral is present, but color completely contradicts it, penalize heavily.
+            if ocr_score > 0 and color_score == 0.0:
+                if s_val > 60:
+                    total_score *= 0.20  # Severe penalty for contradiction
+                else:
+                    total_score *= 0.50
+
+            # If OCR numeral is absent and color is weak, do not claim confidence
+            if ocr_score == 0 and color_score < 0.20:
+                total_score = min(total_score, 0.40)
+
+            # Circular shape penalizes banknotes
+            if is_circular:
+                total_score *= 0.30
+
+            confidence = max(0.0, min(0.98, total_score))
+
+            if confidence > best_score:
+                best_score = confidence
+                best_denom_id = denom_id
+                best_spec = spec
+
+        return {
+            "denom_id": best_denom_id,
+            "spec": best_spec,
+            "confidence": best_score
+        }
+
+    def _evaluate_coin_pipeline(
+        self,
+        roi: np.ndarray,
+        chroma: Dict[str, float],
+        aspect: float,
+        is_circular: bool,
+        ocr_tokens: List[str],
+        raw_ocr: str
+    ) -> Dict[str, Any]:
+        """
+        Dedicated coin recognition pipeline using circularity, metal appearance,
+        bimetallic contrast, and numeral verification.
+        """
+        best_denom_id = "UNKNOWN"
+        best_spec = None
+        best_score = 0.0
+
+        for denom_id, spec in COIN_PROFILES.items():
+            # 1. Shape & Circularity Score (Weight: 0.35)
+            shape_score = 0.0
+            if is_circular:
+                shape_score = 0.35
+            elif 0.88 <= aspect <= 1.15:
+                shape_score = 0.15
+
+            # 2. Metal Appearance / Color Score (Weight: 0.35)
+            metal_score = 0.0
+            s_val = chroma["sat"]
+            h_val = chroma["hue"]
+            v_val = chroma["val"]
+
+            if denom_id == "INR_5_COIN":
+                # Golden / Brass
+                if 15 <= h_val <= 40 and s_val >= 40:
+                    metal_score = 0.35
+                elif 12 <= h_val <= 45:
+                    metal_score = 0.15
+            elif denom_id in ("INR_1_COIN", "INR_2_COIN"):
+                # Steel / Silver (Neutral, low saturation)
+                if s_val < 50:
+                    metal_score = 0.30
+                else:
+                    metal_score = 0.05
+            elif denom_id in ("INR_10_COIN", "INR_20_COIN"):
+                # Bi-metallic: Higher variance in saturation and value between core and ring
+                if chroma.get("sat_std", 0) > 15 or chroma.get("val_std", 0) > 20:
+                    metal_score = 0.35
+                else:
+                    metal_score = 0.20
+
+            # 3. Numeral Token Match (Weight: 0.30)
+            numeral_score = 0.0
+            token_matches = [t for t in spec["tokens"] if self._matches_token(t, ocr_tokens, raw_ocr)]
+            if token_matches:
+                numeral_score = 0.30
+
+            total_score = shape_score + metal_score + numeral_score
+
+            # Non-circular objects cannot be recognized as coins
+            if not is_circular:
+                total_score *= 0.15
+
+            # Without numeral match or coin keywords, cannot claim high confidence
+            if numeral_score == 0.0:
+                total_score = min(total_score, 0.45)
+
+            confidence = max(0.0, min(0.96, total_score))
+
+            if confidence > best_score:
+                best_score = confidence
+                best_denom_id = denom_id
+                best_spec = spec
+
+        return {
+            "denom_id": best_denom_id,
+            "spec": best_spec,
+            "confidence": best_score
+        }
 
     def _build_unknown_response(
         self,

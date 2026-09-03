@@ -20,13 +20,13 @@ android {
         debug {
             val debugUrl = (project.findProperty("SAFEVISION_DEBUG_BASE_URL") as? String) ?: "http://10.0.2.2:8000/api/v1/"
             buildConfigField("String", "DEBUG_API_BASE_URL", "\"$debugUrl\"")
-            buildConfigField("String", "RELEASE_API_BASE_URL", "\"https://api.safevision.ai/api/v1/\"")
+            buildConfigField("String", "RELEASE_API_BASE_URL", "\"https://safevision-ai.onrender.com/api/v1/\"")
         }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "DEBUG_API_BASE_URL", "\"http://10.0.2.2:8000/api/v1/\"")
-            val releaseUrl = (project.findProperty("SAFEVISION_RELEASE_BASE_URL") as? String) ?: "https://api.safevision.ai/api/v1/"
+            val releaseUrl = (project.findProperty("SAFEVISION_RELEASE_BASE_URL") as? String) ?: "https://safevision-ai.onrender.com/api/v1/"
             buildConfigField("String", "RELEASE_API_BASE_URL", "\"$releaseUrl\"")
         }
     }

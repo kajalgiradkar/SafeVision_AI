@@ -1,7 +1,9 @@
 # backend/app/services/scene_service.py
 import sys
 from pathlib import Path
+from typing import Optional, List, Dict, Any
 import numpy as np
+import cv2
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -19,6 +21,27 @@ from backend.app.schemas.scene import DetectedObject, SceneAnalysisResponse
 from backend.app.schemas.safety_event import SafetyEvent
 
 
+def decode_image_with_exif(contents: bytes) -> Optional[np.ndarray]:
+    """Decode image bytes to BGR numpy array correcting EXIF rotation from mobile cameras."""
+    if not contents:
+        return None
+    try:
+        import io
+        from PIL import Image, ImageOps
+        pil_img = Image.open(io.BytesIO(contents))
+        pil_img = ImageOps.exif_transpose(pil_img)
+        if pil_img.mode != "RGB":
+            pil_img = pil_img.convert("RGB")
+        rgb_arr = np.array(pil_img)
+        return cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
+    except Exception:
+        try:
+            nparr = np.frombuffer(contents, np.uint8)
+            return cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        except Exception:
+            return None
+
+
 class SceneService:
     def __init__(self):
         self.depth_model = DepthEstimator()
@@ -28,14 +51,34 @@ class SceneService:
         self.decision_engine = DecisionEngine()
         self.caption_formatter = CaptionFormatter()
         self.fusion = SceneFusion()
+        self.scene_caption = None
 
-        # Lazy / optional BLIP captioning
-        try:
-            from camera.ai.scene_caption import SceneCaption
-            self.scene_caption = SceneCaption()
-        except Exception as exc:
-            print(f"[SceneService] Warning: Could not initialize SceneCaption: {exc}")
-            self.scene_caption = None
+        # Only attempt heavy BLIP model in non-production local dev if explicitly requested
+        import os
+        enable_blip = os.environ.get("ENABLE_BLIP_CAPTION", "false").lower() in ("true", "1")
+        if enable_blip and os.environ.get("ENVIRONMENT", "").lower() != "production":
+            try:
+                from camera.ai.scene_caption import SceneCaption
+                self.scene_caption = SceneCaption()
+            except Exception as exc:
+                print(f"[SceneService] Warning: Could not initialize SceneCaption: {exc}")
+                self.scene_caption = None
+
+    def assess_image_quality(self, frame: np.ndarray) -> dict:
+        """Evaluate blur and luminance to provide helpful framing guidance."""
+        if frame is None or frame.size == 0:
+            return {"usable": False, "guidance": "Image frame is empty or invalid."}
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if len(frame.shape) == 3 else frame
+        avg_lum = float(np.mean(gray))
+        blur_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+        if avg_lum < 20.0:
+            return {"usable": True, "dark": True, "guidance": "Scene is very dark. Ensure sufficient lighting."}
+        if avg_lum > 245.0:
+            return {"usable": True, "glare": True, "guidance": "Scene has severe glare or overexposure."}
+        if blur_var < 8.0:
+            return {"usable": True, "blurry": True, "guidance": "Camera movement detected. Hold phone steady."}
+        return {"usable": True, "guidance": None}
 
     def analyze_frame(self, frame: np.ndarray, lang: str = "en") -> SceneAnalysisResponse:
         """Run complete Scene Understanding on a single image frame with multilingual support."""
@@ -164,16 +207,16 @@ class SceneService:
                 if not warnings:
                     warnings = [decision_sentence.strip()]
 
-            # 6. Scene caption generation via optimized BLIP
+            # 6. Scene caption generation: BLIP if active, or intelligent vision-fusion summary
             if self.scene_caption is not None:
                 try:
                     raw_caption = self.scene_caption.describe(proc_frame)
                     caption_text = self.caption_formatter.format(raw_caption)
                 except Exception as e:
                     print(f"[SceneService] BLIP caption generation failed: {e}")
-                    caption_text = "Unable to generate detailed caption."
+                    caption_text = self._build_natural_scene_caption(detected_objects, target_lang)
             else:
-                caption_text = "Scene captioning model unavailable."
+                caption_text = self._build_natural_scene_caption(detected_objects, target_lang)
 
             # 7. Scene fusion
             detected_names = [obj.name for obj in detected_objects]
@@ -186,4 +229,26 @@ class SceneService:
             safety_events=safety_events,
             final_description=final_description
         )
+
+    def _build_natural_scene_caption(self, objects: list[DetectedObject], target_lang) -> str:
+        """Synthesize natural, actionable scene description from detected objects and spatial orientation."""
+        lang_code = target_lang.value if target_lang else "en"
+        if not objects:
+            if lang_code == "hi":
+                return "आगे का रास्ता साफ प्रतीत होता है। कोई बाधा नहीं दिखी।"
+            elif lang_code == "mr":
+                return "पुढील मार्ग मोकळा दिसत आहे. कोणतीही अडचण आढळली नाही."
+            return "The path ahead appears clear. No prominent obstacles detected."
+
+        # Group prominent objects
+        items = []
+        for obj in objects[:3]:
+            items.append(f"{obj.name} ({obj.distance} on {obj.direction})")
+
+        joined = ", ".join(items)
+        if lang_code == "hi":
+            return f"सामने दृश्य: {joined}।"
+        elif lang_code == "mr":
+            return f"समोरील दृश्य: {joined}."
+        return f"Scene ahead: {joined}."
 

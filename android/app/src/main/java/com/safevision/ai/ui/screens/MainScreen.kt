@@ -508,11 +508,11 @@ fun DiagnosticsDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { urlInput = "http://10.114.112.181:8000/api/v1/" },
+                        onClick = { urlInput = AppConfig.DEFAULT_PRODUCTION_URL },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(2.dp)
                     ) {
-                        Text("PC LAN", fontSize = 11.sp, maxLines = 1)
+                        Text("Cloud", fontSize = 11.sp, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { urlInput = AppConfig.DEFAULT_EMULATOR_URL },
@@ -522,11 +522,11 @@ fun DiagnosticsDialog(
                         Text("Emulator", fontSize = 11.sp, maxLines = 1)
                     }
                     OutlinedButton(
-                        onClick = { urlInput = AppConfig.DEFAULT_PRODUCTION_URL },
+                        onClick = { urlInput = AppConfig.getDefaultBaseUrl() },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(2.dp)
                     ) {
-                        Text("Cloud", fontSize = 11.sp, maxLines = 1)
+                        Text("Reset", fontSize = 11.sp, maxLines = 1)
                     }
                 }
 
